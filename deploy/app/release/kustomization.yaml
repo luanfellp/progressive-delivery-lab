@@ -3,8 +3,8 @@ apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
   - name: lab-api
-    newName: lab-api
-    newTag: local
+    newName: ghcr.io/luanfellp/progressive-delivery-lab
+    newTag: "afa5cb199b7ef0e5242bc5e35e4868416c509171"
 patches:
   - target: { kind: Rollout, name: api }
     patch: |-
