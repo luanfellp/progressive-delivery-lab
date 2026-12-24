@@ -60,6 +60,7 @@ spec:
           readinessProbe: { httpGet: { path: /-/ready, port: 9090 } }
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 50m, memory: 128Mi }

@@ -32,3 +32,16 @@ Cada decisão registra o que foi escolhido, por quê, o que foi descartado e qua
 - **Decisão:** usar os CRDs que o k3s instala e o Traefik 3.8.2 pelo chart 43.3.1, entregue pelo Argo CD.
 - **Por quê:** evita disputar os mesmos CRDs com o k3s.
 - **Mudaria se:** o plugin do Argo Rollouts exigisse uma versão do Gateway API que o k3s não traz.
+
+## D4. Ferramentas do CI por binário conferido
+
+- **Decisão:** Trivy, gitleaks e kubeconform são baixados da release oficial e conferidos por checksum.
+  As actions usadas são fixadas por SHA de commit.
+- **Por quê:** menos código de terceiros com acesso ao repositório, e o mesmo script roda na máquina local.
+- **Limite:** o checksum vem da mesma release do binário.
+
+## D5. Redes autorizadas declaradas, não aplicadas
+
+- **Decisão:** o Terraform declara apenas `127.0.0.1/32` como rede autorizada da API.
+- **Limite:** o emulador guarda a configuração e não a aplica. A proteção efetiva é a porta publicada só
+  no loopback.

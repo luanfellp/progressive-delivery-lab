@@ -6,6 +6,15 @@ resource "google_container_cluster" "main" {
   remove_default_node_pool = true
   initial_node_count       = 1
   deletion_protection      = false
+
+  # Declara quem poderia falar com a API. O emulador guarda, mas não aplica: a proteção real aqui é
+  # a porta publicada só em 127.0.0.1.
+  master_authorized_networks_config {
+    cidr_blocks {
+      display_name = "local"
+      cidr_block   = "127.0.0.1/32"
+    }
+  }
 }
 
 resource "google_container_node_pool" "main" {
