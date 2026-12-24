@@ -50,3 +50,9 @@ Somente problemas que ocorreram, com sintoma, causa e correção.
 - **Sintoma:** o cluster recriado aparece com dois nós.
 - **Causa:** o emulador guarda o estado em memória e reaproveita o volume do k3s anterior.
 - **Correção:** `up.sh` e `down.sh` removem o contêiner e o volume antigos.
+
+## Primeiro envio ao GHCR recusado
+
+- **Sintoma:** no primeiro run, as camadas sobem e o envio do manifesto termina em `denied`.
+- **Causa:** não determinada. O job tinha `packages: write`.
+- **Correção:** reexecutar os jobs que falharam (`gh run rerun --failed`) publicou a imagem.
