@@ -68,3 +68,18 @@ Somente problemas que ocorreram, com sintoma, causa e correção.
 
 - **Sintoma:** readiness falhando e reinícios com limite de 200 Mi.
 - **Correção:** limite de 384 Mi.
+
+## `scripts/kubeconfig.sh` fora do Git
+
+- **Sintoma:** em um clone novo, `up.sh` cria o cluster e termina com `No such file or directory`.
+- **Causa:** o padrão `kubeconfig*` do `.gitignore` também casava com o script.
+- **Correção:** exceção no `.gitignore` e `scripts/repo_test.sh` no CI.
+
+## Falhas encontradas em revisão dos scripts
+
+Nenhuma foi observada em execução; todas foram reproduzidas ou demonstradas por teste antes da correção.
+
+- Um run antigo do CI, reexecutado, voltava a tag da imagem no `demo` (`promote_test.sh`).
+- O teste de ponta a ponta revertia o último commit do `demo`, que podia ser o do CI, e deixava a falha
+  injetada (`e2e_test.sh`).
+- A checagem de porta exposta considerava seguro um erro do `docker port` (`guard_test.sh`).

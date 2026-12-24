@@ -27,14 +27,31 @@ push_release() { # release error_rate mensagem
   push
 }
 push() {
-  git -C "$WT" push -q origin HEAD:demo
+  git -C "$WT" push -q origin HEAD:demo || {
+    git -C "$WT" fetch -q origin demo
+    git -C "$WT" rebase -q origin/demo
+    git -C "$WT" push -q origin HEAD:demo
+  }
   log "enviado ao demo: $(git -C "$WT" log -1 --format='%h %s')"
   "$K" -n argocd annotate application api argocd.argoproj.io/refresh=hard --overwrite >/dev/null
 }
 
+# Reverte o commit que injetou a falha, e não o último do demo: o CI pode ter commitado depois.
+FAULT_SHA=""
+revert_fault() {
+  [ -n "$FAULT_SHA" ] || return 0
+  sync_demo
+  git -C "$WT" revert --no-commit "$FAULT_SHA"
+  git -C "$WT" commit -q -m "revert(demo): remove a taxa de erro injetada"
+  push
+  FAULT_SHA=""
+}
+
 wait_new_revision() { # hash_anterior
+  local hash
   for _ in $(seq 1 60); do
-    [ "$(ro .status.currentPodHash)" != "$1" ] && return 0
+    hash="$(ro .status.currentPodHash)" || hash=""
+    [ -n "$hash" ] && [ "$hash" != "$1" ] && return 0
     sleep 5
   done
   fail "a revisão nova não apareceu"
@@ -50,7 +67,7 @@ wait_phase() { # fase
   fail "o rollout não chegou a $1"
 }
 wait_weights() { # "estavel canary"
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 90); do
     [ "$(weights)" = "$1" ] && return 0
     sleep 2
   done
@@ -63,13 +80,14 @@ deploy_good() {
   wait_new_revision "$before"
   wait_phase Healthy
   [ "$(last_run)" = Successful ] || fail "a análise não aprovou"
-  [ "$(weights)" = "100 0" ] || fail "pesos finais: $(weights)"
+  wait_weights "100 0"
   log "OK: versão boa promovida a 100%"
 }
 
 deploy_bad() {
   local before stable; before="$(ro .status.currentPodHash)"; stable="$(ro .status.stableRS)"
   push_release "$(date +%s)" 0.5 "chore(demo): injeta 50% de erro"
+  FAULT_SHA="$(git -C "$WT" rev-parse HEAD)"
   wait_new_revision "$before"
   wait_phase Degraded
   [ "$(last_run)" = Failed ] || fail "a análise não reprovou"
@@ -77,27 +95,38 @@ deploy_bad() {
   [ "$(ro .status.stableRS)" = "$stable" ] || fail "a versão estável mudou"
   log "OK: versão ruim abortada, tráfego na estável"
 
-  sync_demo
-  git -C "$WT" revert --no-commit HEAD
-  git -C "$WT" commit -q -m "revert(demo): remove a taxa de erro injetada"
-  push
+  revert_fault
   wait_phase Healthy
   log "OK: git revert devolve o rollout ao estado saudável"
 }
 
+wait_sync() { # finishedAt da operação anterior
+  local state
+  for _ in $(seq 1 60); do
+    state="$("$K" -n argocd get application api -o jsonpath='{.status.operationState.phase} {.status.operationState.finishedAt}')"
+    [ "${state%% *}" = Succeeded ] && [ "${state#* }" != "$1" ] && return 0
+    sleep 2
+  done
+  fail "o sync não terminou"
+}
+
 # Um sync no meio do canary não pode reescrever os pesos, e um commit novo recomeça em 20%.
 mid_sync() {
-  local before first; before="$(ro .status.currentPodHash)"
+  local before first previous; before="$(ro .status.currentPodHash)"
   push_release "$(date +%s)" 0 "chore(demo): entrega a primeira de duas versões"
   wait_new_revision "$before"
   wait_weights "80 20"
+  previous="$("$K" -n argocd get application api -o jsonpath='{.status.operationState.finishedAt}')"
+  sleep 2 # o horário da operação tem resolução de segundo
   "$K" -n argocd patch application api --type merge \
     -p '{"operation":{"sync":{"syncOptions":["CreateNamespace=true","RespectIgnoreDifferences=true"]}}}' >/dev/null
-  sleep 20
+  wait_sync "$previous"
   [ "$(weights)" = "80 20" ] || fail "o sync reescreveu os pesos: $(weights)"
-  log "OK: sync manual manteve os pesos em 80/20"
+  log "OK: sync manual concluído com os pesos em 80/20"
 
+  # Só com a primeira em 50% dá para provar que a segunda recomeçou em 20%.
   first="$(ro .status.currentPodHash)"
+  wait_weights "50 50"
   push_release "$(date +%s)1" 0 "chore(demo): entrega a segunda versão no meio do canary"
   wait_new_revision "$first"
   wait_weights "80 20"
@@ -115,16 +144,23 @@ assert_synced() {
   fail "a Application api ficou OutOfSync"
 }
 
-[ $# -gt 0 ] || set -- bom ruim sync
-[ "$(ro .status.phase)" = Healthy ] || fail "o rollout precisa começar saudável"
-for case_name in "$@"; do
-  log "== $case_name"
-  case "$case_name" in
-    bom) deploy_good ;;
-    ruim) deploy_bad ;;
-    sync) mid_sync ;;
-    estado) ;;
-    *) fail "caso desconhecido: $case_name" ;;
-  esac
-  assert_synced
-done
+main() {
+  [ $# -gt 0 ] || set -- bom ruim sync
+  [ "$(ro .status.phase)" = Healthy ] || fail "o rollout precisa começar saudável"
+  for case_name in "$@"; do
+    log "== $case_name"
+    case "$case_name" in
+      bom) deploy_good ;;
+      ruim) deploy_bad ;;
+      sync) mid_sync ;;
+      estado) ;;
+      *) fail "caso desconhecido: $case_name" ;;
+    esac
+    assert_synced
+  done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  trap revert_fault EXIT
+  main "$@"
+fi

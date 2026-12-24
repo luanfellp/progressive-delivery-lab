@@ -27,13 +27,15 @@ Sem dados, reprova.
 ## Reproduzir
 
 Requisitos: Linux amd64, Docker, Terraform 1.9 ou mais novo, `git`, `curl`, `python3` e cerca de 2,5 GB
-de RAM livres. Ajustes na máquina (exigem `sudo`):
+de RAM livres.
+
+São dois ajustes na máquina, com `sudo`. **Atenção ao primeiro:** reiniciar o Docker para os contêineres
+em execução, e a partir daí **todo** contêiner publicado sem endereço explícito fica acessível só pela
+própria máquina. O comando sobrescreve o `daemon.json`; se o seu já existe, apenas acrescente a chave `ip`.
 
 ```bash
 echo '{ "ip": "127.0.0.1" }' | sudo tee /etc/docker/daemon.json && sudo systemctl restart docker
 ```
-
-O comando acima substitui o `daemon.json`; se o seu já existe, acrescente a chave `ip` a ele.
 
 ```bash
 echo 'fs.inotify.max_user_instances=512' | sudo tee /etc/sysctl.d/99-inotify.conf && sudo sysctl --system
@@ -45,9 +47,16 @@ Depois:
 scripts/up.sh && scripts/platform.sh && bin/kubectl --kubeconfig .local/kubeconfig apply -f argocd/root.yaml
 ```
 
-O teste de ponta a ponta envia commits ao branch `demo`, então precisa de um fork seu: rode o CI nele,
-torne o pacote da imagem público, troque a URL com `scripts/set-repo-url.sh <dono/repositorio>` e faça
-commit dessa troca.
+Isso já mostra o laboratório lendo este repositório. O teste de ponta a ponta envia commits ao branch
+`demo`, então precisa de um fork seu:
+
+1. Faça o fork e, na aba **Actions** dele, habilite os workflows.
+2. Rode `scripts/set-repo-url.sh <dono/repositorio>`, faça commit e **push**. O push dispara o CI, que
+   publica a imagem e cria o `demo`.
+3. Com o CI verde, torne público o pacote da imagem nas configurações do GitHub.
+4. Aplique de novo o `argocd/root.yaml`, agora apontando para o fork, e espere as Applications ficarem
+   `Synced`.
+5. Rode o teste:
 
 ```bash
 scripts/e2e.sh
@@ -66,8 +75,8 @@ scripts/down.sh
 ```
 
 **Segurança:** o emulador usa o socket do Docker, o k3s roda privilegiado e qualquer token é aceito como
-administrador. Por isso `up.sh` recusa subir se a API do cluster escutar fora do loopback. Destrua o
-ambiente ao terminar.
+administrador. Por isso `up.sh` não começa se o Docker não publicar em `127.0.0.1` por padrão, e destrói o
+ambiente se a API do cluster escutar fora do loopback. Destrua o ambiente ao terminar.
 
 ## Evidências e documentação
 

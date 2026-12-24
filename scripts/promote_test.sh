@@ -30,4 +30,11 @@ scripts/promote.sh ghcr.io/dono/app "$(git rev-parse main)"
 show | grep -q "newTag: \"$(git rev-parse main)\"" || fail "tag não atualizada"
 show | grep -q 'value: "0.5"' || fail "o ERROR_RATE do demo foi perdido"
 git cat-file -e origin/demo:codigo || fail "a main não chegou ao demo"
+
+# Um run antigo do CI, reexecutado, não pode voltar a imagem.
+old="$(git rev-parse main~1)"
+git checkout -q main
+scripts/promote.sh ghcr.io/dono/app "$old"
+git fetch -q origin demo
+show | grep -q "newTag: \"$(git rev-parse main)\"" || fail "um run antigo voltou a tag"
 echo "promote: ok"
