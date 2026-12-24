@@ -15,4 +15,9 @@ NETWORK=floci_lab
 API=http://127.0.0.1:4588/container/v1/projects/floci-local/locations/southamerica-east1-c/clusters/canary-lab
 export KUBECONFIG="$ROOT/.local/kubeconfig"
 
+# Remove o contêiner e o volume do k3s que o emulador não apaga se tiver sido reiniciado.
+remove_cluster_leftovers() {
+  docker rm -fv floci-gcp-gke-floci-local-canary-lab >/dev/null 2>&1 || true
+  docker volume rm floci-gcp-gke-floci-local-canary-lab >/dev/null 2>&1 || true
+}
 k3s_container() { docker ps -q --filter label=io.floci.service=gke --filter network="$NETWORK" | head -1; }

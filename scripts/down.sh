@@ -5,6 +5,6 @@ if [ -n "$(docker ps -q --filter "name=^${EMULATOR}$")" ] && [ -f "$ROOT/infra/t
   terraform -chdir="$ROOT/infra/terraform" destroy -input=false -auto-approve
 fi
 docker rm -f "$EMULATOR" >/dev/null 2>&1 || true
-for c in $(docker ps -aq --filter label=io.floci.service=gke --filter network="$NETWORK"); do docker rm -fv "$c" >/dev/null; done
+remove_cluster_leftovers
 docker network rm "$NETWORK" >/dev/null 2>&1 || true
 rm -f "$ROOT"/infra/terraform/terraform.tfstate* "$KUBECONFIG"

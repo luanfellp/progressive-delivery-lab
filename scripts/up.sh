@@ -41,6 +41,7 @@ done
 # O emulador guarda tudo em memória: se ele não conhece o cluster, o state é antigo.
 if [ "$code" = 404 ]; then
   rm -f "$ROOT"/infra/terraform/terraform.tfstate*
+  remove_cluster_leftovers
 fi
 
 terraform -chdir="$ROOT/infra/terraform" init -input=false >/dev/null
