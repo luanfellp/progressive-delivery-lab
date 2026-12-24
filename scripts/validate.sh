@@ -12,13 +12,13 @@ terraform -chdir=infra/terraform init -backend=false -input=false >/dev/null
 terraform -chdir=infra/terraform validate
 
 echo ">> Manifests"
-for dir in deploy/app platform/prometheus; do
+for dir in deploy/app platform/prometheus platform/grafana; do
   bin/kubectl kustomize "$dir" | "$BIN/kubeconform" -strict -summary -ignore-missing-schemas
 done
 
 echo ">> Configuração insegura (Trivy)"
 rendered="$(mktemp -d)"
-for dir in deploy/app platform/prometheus; do
+for dir in deploy/app platform/prometheus platform/grafana; do
   bin/kubectl kustomize "$dir" > "$rendered/$(basename "$dir").yaml"
 done
 for target in "$rendered" infra/terraform Dockerfile; do

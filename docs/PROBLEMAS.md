@@ -56,3 +56,15 @@ Somente problemas que ocorreram, com sintoma, causa e correção.
 - **Sintoma:** no primeiro run, as camadas sobem e o envio do manifesto termina em `denied`.
 - **Causa:** não determinada. O job tinha `packages: write`.
 - **Correção:** reexecutar os jobs que falharam (`gh run rerun --failed`) publicou a imagem.
+
+## Application `api` fica `OutOfSync` depois de um canary
+
+- **Sintoma:** após os rollouts, o `HTTPRoute` aparece divergente, embora os pesos estejam ignorados.
+- **Causa:** o Kubernetes preenche `group`, `kind` e `matches`, que o Git não declarava.
+- **Correção:** declarar os três em `deploy/app/httproute.yaml`; `scripts/e2e.sh` passou a exigir
+  `Synced` depois de cada caso.
+
+## Grafana reinicia com `OOMKilled`
+
+- **Sintoma:** readiness falhando e reinícios com limite de 200 Mi.
+- **Correção:** limite de 384 Mi.

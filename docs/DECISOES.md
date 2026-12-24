@@ -45,3 +45,17 @@ Cada decisão registra o que foi escolhido, por quê, o que foi descartado e qua
 - **Decisão:** o Terraform declara apenas `127.0.0.1/32` como rede autorizada da API.
 - **Limite:** o emulador guarda a configuração e não a aplica. A proteção efetiva é a porta publicada só
   no loopback.
+
+## D6. Análise do canary
+
+- **Decisão:** reprovar com 5% ou mais de 5xx nos pods do canary, ou com menos de 100 chamadas em 60 s.
+- **Por quê:** medir só o canary evita que a versão estável dilua os erros, e sem amostra não há o que
+  aprovar.
+- **Limite:** olha apenas a taxa de erro. Latência e comparação com a estável ficam de fora.
+
+## D7. Grafana no limite da memória
+
+- **Decisão:** manter o Grafana, somente leitura e sem senha, acessível só por `port-forward`.
+- **Medido:** cerca de 2,48 GiB no total (emulador e cluster), com o limite do laboratório em 2,5 GiB. O
+  Grafana 13.4.1 precisou de 384 Mi: com 200 Mi era encerrado por falta de memória.
+- **Mudaria se:** o total passasse de 2,5 GiB: o Grafana seria o primeiro a sair.
