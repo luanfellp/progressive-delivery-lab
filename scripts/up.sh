@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # Sobe o emulador e cria o cluster. Pode ser executado várias vezes.
 source "$(dirname "$0")/lib.sh"
+# O kubelet do k3s morre com "too many open files" quando o limite de inotify é baixo.
+if [ "$(cat /proc/sys/fs/inotify/max_user_instances)" -lt 512 ]; then
+  cat >&2 <<'MSG'
+Limite fs.inotify.max_user_instances abaixo de 512. Ajuste (exige sudo):
+  echo 'fs.inotify.max_user_instances=512' | sudo tee /etc/sysctl.d/99-inotify.conf
+  sudo sysctl --system
+MSG
+  exit 1
+fi
 "$ROOT/scripts/tools.sh"
 "$ROOT/scripts/build-emulator.sh"
 

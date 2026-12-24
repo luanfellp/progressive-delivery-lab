@@ -26,3 +26,10 @@ Somente problemas que ocorreram, com sintoma, causa e correção.
   muda o padrão da rede `bridge` para todos os contêineres da máquina. Verificado com um contêiner de
   teste na mesma disposição de redes; falta confirmar com o cluster.
 - **Proteção:** `scripts/up.sh` detecta a exposição e destrói o ambiente.
+
+## k3s encerra com `too many open files`
+
+- **Sintoma:** o contêiner do cluster sai com código 1 segundos depois de o Terraform concluir, e o log
+  mostra `inotify_init: too many open files`.
+- **Causa:** `fs.inotify.max_user_instances=128`, limite já dividido com outro cluster kind na máquina.
+- **Correção:** elevar o limite para 512 com `sysctl`. `scripts/up.sh` verifica o valor antes de começar.
