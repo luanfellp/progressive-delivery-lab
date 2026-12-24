@@ -56,6 +56,7 @@ Cada decisão registra o que foi escolhido, por quê, o que foi descartado e qua
 ## D7. Grafana no limite da memória
 
 - **Decisão:** manter o Grafana, somente leitura e sem senha, acessível só por `port-forward`.
-- **Medido:** cerca de 2,48 GiB no total (emulador e cluster), com o limite do laboratório em 2,5 GiB. O
+- **Medido:** entre 2,48 e 2,60 GiB no total (emulador e cluster), no limite ou um pouco acima dos
+  2,5 GiB previstos para o laboratório. O
   Grafana 13.4.1 precisou de 384 Mi: com 200 Mi era encerrado por falta de memória.
-- **Mudaria se:** o total passasse de 2,5 GiB: o Grafana seria o primeiro a sair.
+- **Mudaria se:** a máquina não tivesse cerca de 3 GB livres: o Grafana é o primeiro a sair.

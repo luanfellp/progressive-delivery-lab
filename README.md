@@ -26,7 +26,7 @@ Sem dados, reprova.
 
 ## Reproduzir
 
-Requisitos: Linux amd64, Docker, Terraform 1.9 ou mais novo, `git`, `curl`, `python3` e cerca de 2,5 GB
+Requisitos: Linux amd64, Docker, Terraform 1.9 ou mais novo, `git`, `curl`, `python3` e cerca de 3 GB
 de RAM livres.
 
 São dois ajustes na máquina, com `sudo`. **Atenção ao primeiro:** reiniciar o Docker para os contêineres
