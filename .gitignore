@@ -1,0 +1,19 @@
+# Documentos de trabalho e instruções para assistentes: nunca publicar
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/
+.local/
+docs/superpowers/
+
+# Segredos e credenciais locais
+.env
+.env.*
+*.key
+*.pem
+.secrets.local
+kubeconfig*
+
+# Python
+__pycache__/
+.venv/
