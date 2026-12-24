@@ -33,6 +33,7 @@ var rules = []func(string) string{
 	rule{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}`), removed}.apply,
 	rule{regexp.MustCompile(`AIza[A-Za-z0-9_-]{35,}|ya29\.[A-Za-z0-9_-]{16,}|A[KS]IA[A-Z0-9]{16,}`), removed}.apply,
 	rule{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), removed}.apply,
+	redactEnv,
 	redactAssignments,
 	// O domínio de topo só tem letras, para não apagar versões como modulo@v1.2.3.
 	rule{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), removed}.apply,
@@ -41,8 +42,11 @@ var rules = []func(string) string{
 var (
 	// Valor entre aspas, ou o resto da linha. Um "=" no início do valor é código (":=").
 	header     = regexp.MustCompile(`(?i)(authorization[\\"']*[ \t]*(?::=|[:=])[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^= \t\r\n][^\r\n]*)`)
-	bearer     = regexp.MustCompile(`(?i)bearer[ \t]+[A-Za-z0-9._~+/=-]{8,}`)
-	assignment = regexp.MustCompile(`(?i)((?:password|passwd|secret|token|api[_-]?key|access[_-]?key|client-key-data|tls\.key)[\\"']*[ \t]*(?::=|=>|==|[:=])[ \t]*)("(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|\\+"[^"\r\n]*|(?:\\+')?[^\s"']+)`)
+	bearer     = regexp.MustCompile(`(?i)bearer[ \t]+[A-Za-z0-9._~+/=:|%-]{8,}`)
+	assignment = regexp.MustCompile(`(?i)((?:password|passwd|secret[_-]?key|secret|private[_-]?key|token|api[_-]?key|access[_-]?key|client-key-data|tls\.key)[\\"']*[ \t]*(?::=|=>|==|[:=])[ \t]*)("[^\s"',)](?:\\.|[^"\\\r\n]|"[^\s"'\\,;:}\])])*"?|"(?:\\.|[^"\\\r\n])*"|'[^\s'",)][^'\r\n]*'?|'[^'\r\n]*'|\\+"[^"\r\n]*|(?:\\+')?[^\s"'](?:[^\s"',]|,+[^\s"',\\{\[]|["']+[^\s"',;:}\])])*)`)
+	// Par "name"/"value" do Kubernetes; num diff pode haver o valor antigo e o novo.
+	envPair  = regexp.MustCompile(`(?i)\bname:[ \t]*["']?[\w.-]*(?:password|secret|token|key)[\w.-]*["']?[ \t]*(?:\r?\n[ \t+-]*value:[^\r\n]*)+`)
+	envValue = regexp.MustCompile(`(\n[ \t+-]*value:[ \t]*)([^\r\n]+)`)
 	// Referências a variáveis e literais vazios, que não são o segredo em si.
 	notSecret = regexp.MustCompile(`^(?:\$\{\{|\$\{[A-Za-z_]\w*\}|\$\(|\$[A-Z_][A-Z0-9_]*\W*$|(?i:true|false|null|none|nil)\W*$)`)
 	call      = regexp.MustCompile(`^[A-Za-z_][\w.]*\(`)
@@ -72,12 +76,31 @@ func redactHeader(s string) string {
 // redactBearer só age sobre o que parece um token, para manter frases como "missing bearer token".
 func redactBearer(s string) string {
 	return bearer.ReplaceAllStringFunc(s, func(m string) string {
-		token := strings.TrimRight(strings.Fields(m)[1], ".")
+		token := strings.TrimRight(strings.Fields(m)[1], ".:")
 		onlyLetters := strings.IndexFunc(token, func(r rune) bool { return !unicode.IsLetter(r) }) < 0
 		if len(token) < 8 || onlyLetters && len(token) < 20 {
 			return m
 		}
 		return removed
+	})
+}
+
+// redactEnv mantém o nome da variável e troca só o valor.
+func redactEnv(s string) string {
+	return envPair.ReplaceAllStringFunc(s, func(pair string) string {
+		return envValue.ReplaceAllStringFunc(pair, func(m string) string {
+			g := envValue.FindStringSubmatch(m)
+			key, value := g[1], g[2]
+			quote := ""
+			if value[0] == '"' || value[0] == '\'' {
+				quote = value[:1]
+			}
+			body := strings.Trim(value, `"' \t`)
+			if body == "" || notSecret.MatchString(body) {
+				return m
+			}
+			return key + quote + removed + quote
+		})
 	})
 }
 
@@ -93,11 +116,12 @@ func redactAssignments(s string) string {
 			body = body[1:]
 			if len(open) == 1 && strings.HasSuffix(body, open) {
 				body, end = body[:len(body)-1], open
-			} else if len(open) > 1 {
-				// Barras finais pertencem à aspa escapada que fecha o valor.
-				trimmed := strings.TrimRight(body, `\`)
-				body, end = trimmed, body[len(trimmed):]
 			}
+		}
+		if len(open) != 1 {
+			// Barras finais pertencem à aspa escapada que fecha o valor.
+			trimmed := strings.TrimRight(body, `\`)
+			body, end = trimmed, body[len(trimmed):]
 		}
 		minimum := 8
 		if strings.HasPrefix(strings.ToLower(key), "passw") {
