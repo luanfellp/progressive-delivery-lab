@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Sobe o emulador e cria o cluster. Pode ser executado várias vezes.
+source "$(dirname "$0")/lib.sh"
+"$ROOT/scripts/tools.sh"
+"$ROOT/scripts/build-emulator.sh"
+
+# Portas publicadas por contêineres desta rede escutam só no loopback por padrão.
+docker network inspect "$NETWORK" >/dev/null 2>&1 ||
+  docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$NETWORK" >/dev/null
+
+if [ -z "$(docker ps -q --filter "name=^${EMULATOR}$")" ]; then
+  docker rm -f "$EMULATOR" >/dev/null 2>&1 || true
+  docker run -d --name "$EMULATOR" --network "$NETWORK" --network-alias floci-gcp \
+    -p 127.0.0.1:4588:4588 -p '[::1]:4588:4588' \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    --group-add "$(stat -c %g /var/run/docker.sock)" \
+    -e JAVA_TOOL_OPTIONS=-Xmx256m \
+    -e FLOCI_GCP_HOSTNAME=floci-gcp \
+    -e FLOCI_GCP_BASE_URL=http://floci-gcp:4588 \
+    -e FLOCI_GCP_DOCKER_NETWORK="$NETWORK" \
+    -e FLOCI_GCP_SERVICES_GKE_DOCKER_NETWORK="$NETWORK" \
+    "$EMULATOR_IMAGE" >/dev/null
+fi
+
+for _ in $(seq 1 60); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' "$API" || true)"
+  [[ "$code" == 200 || "$code" == 404 ]] && break
+  sleep 2
+done
+[[ "$code" == 200 || "$code" == 404 ]] || { echo "Emulador não respondeu (HTTP $code). Veja: docker logs $EMULATOR" >&2; exit 1; }
+
+# O emulador guarda tudo em memória: se ele não conhece o cluster, o state é antigo.
+if [ "$code" = 404 ]; then
+  rm -f "$ROOT"/infra/terraform/terraform.tfstate*
+fi
+
+terraform -chdir="$ROOT/infra/terraform" init -input=false >/dev/null
+terraform -chdir="$ROOT/infra/terraform" apply -input=false -auto-approve
+
+# A API do k3s aceita qualquer token como administrador: não pode escutar fora do loopback.
+if docker port "$(k3s_container)" 6443/tcp | grep -qvE '^(127\.0\.0\.1|\[::1\]):'; then
+  echo "A API do cluster está exposta na rede. Destruindo o ambiente." >&2
+  "$ROOT/scripts/down.sh" >&2
+  exit 1
+fi
+"$ROOT/scripts/kubeconfig.sh"
