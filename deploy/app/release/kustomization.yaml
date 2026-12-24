@@ -1,0 +1,17 @@
+# O que muda a cada entrega: imagem, RELEASE e ERROR_RATE. Só o branch `demo` altera este arquivo.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+images:
+  - name: lab-api
+    newName: lab-api
+    newTag: local
+patches:
+  - target: { kind: Rollout, name: api }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: RELEASE
+            value: "1"
+          - name: ERROR_RATE
+            value: "0"

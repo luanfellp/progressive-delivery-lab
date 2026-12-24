@@ -1,0 +1,10 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: api }
+spec:
+  parentRefs: [{ name: lab, namespace: traefik }]
+  hostnames: [api.lab]
+  rules:
+    - backendRefs:
+        - { name: api-stable, port: 8000, weight: 100 }
+        - { name: api-canary, port: 8000, weight: 0 }

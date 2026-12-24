@@ -12,3 +12,5 @@ K="$ROOT/bin/kubectl"
 "$K" -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/traefik --timeout=300s
 "$K" wait --for=condition=Accepted gatewayclass/traefik --timeout=180s
 "$K" -n traefik wait --for=condition=Programmed gateway/lab --timeout=180s
+"$K" apply -k "$ROOT/platform/prometheus"
+"$K" -n monitoring rollout status deploy/prometheus --timeout=300s

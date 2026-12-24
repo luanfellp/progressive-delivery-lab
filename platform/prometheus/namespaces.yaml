@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata: { name: monitoring }
+---
+# O Role de descoberta de pods vive no namespace da API.
+apiVersion: v1
+kind: Namespace
+metadata: { name: app }
