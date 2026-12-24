@@ -12,6 +12,6 @@ patches:
         path: /spec/template/spec/containers/0/env
         value:
           - name: RELEASE
-            value: "1798119150"
+            value: "1798119444"
           - name: ERROR_RATE
             value: "0"
