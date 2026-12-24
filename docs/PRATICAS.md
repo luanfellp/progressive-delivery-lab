@@ -36,7 +36,7 @@ resultados. Evidências de execução ficam no README.
 **Fase 1**
 
 - Actions fixadas pelo SHA completo, com a versão em comentário: `uses: dono/action@<sha> # vX.Y.Z`.
-- Charts, manifests de terceiros, imagens base e dependências Python com versão fixa.
+- Charts, manifests de terceiros, imagens base e módulos Go com versão fixa.
 - A imagem da API recebe como tag o SHA do commit. Tag publicada não é sobrescrita; `latest` é proibida.
 - O workflow declara `permissions: contents: read` por padrão. Cada job amplia só o que precisa:
 

@@ -20,6 +20,7 @@ kubeconfig*
 *.tfvars
 data/
 
-# Python
-__pycache__/
-.venv/
+# Ferramentas e binários locais
+bin/
+*.test
+coverage.out
