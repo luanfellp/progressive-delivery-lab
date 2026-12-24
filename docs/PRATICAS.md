@@ -1,6 +1,7 @@
 # Práticas de DevOps e SRE
 
-Regras que este projeto segue. O escopo é um laboratório em kind, com um nó e uma pessoa na operação.
+Regras que este projeto segue. O escopo é um laboratório em GCP simulado com floci-gcp (k3s
+local), com um nó e uma pessoa na operação.
 Este documento define o que deve ser cumprido; ele não descreve o estado da implementação nem
 resultados. Evidências de execução ficam no README.
 
@@ -17,6 +18,8 @@ resultados. Evidências de execução ficam no README.
 | CodeQL (SAST) | há alerta novo de severidade alta ou crítica |
 | Trivy na imagem | há vulnerabilidade alta ou crítica com correção disponível |
 | Trivy nos manifests | há configuração insegura alta ou crítica |
+| Trivy no Terraform | há configuração insegura alta ou crítica |
+| `terraform fmt -check` e `terraform validate` | há erro de formato ou de configuração |
 | gitleaks | qualquer segredo é encontrado |
 | Validação estática dos manifests | há manifesto inválido |
 
@@ -58,7 +61,8 @@ digest e cofre de segredos.
 - O `demo` só recebe: a `main` com a nova tag, gravadas pelo CI; os commits de demonstração (mudança
   inofensiva ou `ERROR_RATE`); e os `git revert` correspondentes. Código não é editado nele.
 - Mudança de estado passa pelo Git. `kubectl` serve para inspeção; `apply`, `edit` ou `patch` manual nos
-  recursos geridos não é permitido. A instalação inicial do Argo CD é a exceção.
+  recursos geridos não é permitido. A instalação inicial do Argo CD é a exceção. O cluster é criado e
+  destruído somente por Terraform.
 - Os pesos do `HTTPRoute` pertencem ao Argo Rollouts. O Argo CD os ignora com `ignoreDifferences` e
   `RespectIgnoreDifferences=true`.
 - Forçar o *refresh* da Application é permitido: antecipa a leitura do Git, sem alterar o rollout.
@@ -131,6 +135,10 @@ versão estável e alertas por consumo do orçamento de erro.
 - A API roda sem root, sem escalada de privilégio e com readiness e liveness configuradas.
 - A retenção do Prometheus é curta, suficiente para a demonstração.
 
+- O emulador e o k3s usam o socket do Docker e um contêiner privilegiado, e aceitam credencial sem
+  validar. A porta do emulador é publicada só em `127.0.0.1`, o acesso externo às portas da API do k3s
+  é bloqueado, e o ambiente é destruído ao fim do uso.
+
 **Só em produção:** vários nós, autoscaling, `PodDisruptionBudget`, políticas de rede e de admissão.
 
 ## 8. Definição de pronto
@@ -148,4 +156,5 @@ A Fase 1 está pronta quando, além disso:
 - [ ] a análise sem dados reprova, com evidência;
 - [ ] o consumo de memória foi medido e cabe no limite;
 - [ ] o laboratório foi reproduzido do zero seguindo apenas o README;
-- [ ] o README informa que a validação ocorreu em kind e que a falha é injetada.
+- [ ] o README informa que a validação ocorreu em GCP simulado (floci-gcp), não em GKE, o que o
+  emulador não aplica e que a falha é injetada.
