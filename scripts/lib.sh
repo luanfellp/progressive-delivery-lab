@@ -20,4 +20,11 @@ remove_cluster_leftovers() {
   docker rm -fv floci-gcp-gke-floci-local-canary-lab >/dev/null 2>&1 || true
   docker volume rm floci-gcp-gke-floci-local-canary-lab >/dev/null 2>&1 || true
 }
+# Verdadeiro se a API do cluster pode estar acessível fora do loopback. Na dúvida, está.
+api_exposed() { # contêiner
+  local out
+  out="$(docker port "$1" 6443/tcp)" || return 0
+  [ -n "$out" ] || return 0
+  grep -qvE '^(127\.0\.0\.1|\[::1\]):' <<<"$out"
+}
 k3s_container() { docker ps -q --filter label=io.floci.service=gke --filter network="$NETWORK" | head -1; }

@@ -5,6 +5,9 @@ spec:
   parentRefs: [{ name: lab, namespace: traefik }]
   hostnames: [api.lab]
   rules:
-    - backendRefs:
-        - { name: api-stable, port: 8000, weight: 100 }
-        - { name: api-canary, port: 8000, weight: 0 }
+    # group, kind e matches são o que o Kubernetes preencheria: declarados para o Argo CD não ver diferença.
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs:
+        - { group: "", kind: Service, name: api-stable, port: 8000, weight: 100 }
+        - { group: "", kind: Service, name: api-canary, port: 8000, weight: 0 }

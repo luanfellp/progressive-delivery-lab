@@ -13,6 +13,12 @@ fi
 "$ROOT/scripts/tools.sh"
 "$ROOT/scripts/build-emulator.sh"
 
+# O k3s nasce na rede bridge: sem este padrão, a API abriria para a rede antes de qualquer checagem.
+if [ "$(docker network inspect bridge --format '{{index .Options "com.docker.network.bridge.host_binding_ipv4"}}')" != 127.0.0.1 ]; then
+  echo 'O Docker não publica em 127.0.0.1 por padrão. Defina "ip": "127.0.0.1" em /etc/docker/daemon.json (veja o README).' >&2
+  exit 1
+fi
+
 # Portas publicadas por contêineres desta rede escutam só no loopback por padrão.
 docker network inspect "$NETWORK" >/dev/null 2>&1 ||
   docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$NETWORK" >/dev/null
@@ -45,12 +51,15 @@ if [ "$code" = 404 ]; then
 fi
 
 terraform -chdir="$ROOT/infra/terraform" init -input=false >/dev/null
-terraform -chdir="$ROOT/infra/terraform" apply -input=false -auto-approve
+apply_rc=0
+terraform -chdir="$ROOT/infra/terraform" apply -input=false -auto-approve || apply_rc=$?
 
-# A API do k3s aceita qualquer token como administrador: não pode escutar fora do loopback.
-if docker port "$(k3s_container)" 6443/tcp | grep -qvE '^(127\.0\.0\.1|\[::1\]):'; then
-  echo "A API do cluster está exposta na rede. Destruindo o ambiente." >&2
+# A API do k3s aceita qualquer token como administrador. Confere mesmo que o apply tenha falhado.
+container="$(k3s_container)"
+if [ -n "$container" ] && api_exposed "$container"; then
+  echo "Não foi possível confirmar que a API do cluster escuta só no loopback. Destruindo o ambiente." >&2
   "$ROOT/scripts/down.sh" >&2
   exit 1
 fi
+[ "$apply_rc" = 0 ] || exit "$apply_rc"
 "$ROOT/scripts/kubeconfig.sh"

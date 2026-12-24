@@ -36,6 +36,15 @@ jobs:
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with: { languages: go, build-mode: autobuild }
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      # O analyze só envia os alertas; este passo é o que bloqueia a publicação.
+      - name: Reprovar com alerta alto ou crítico aberto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count="$(gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&ref=$GITHUB_REF" \
+            --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | .number' | wc -l)"
+          echo "alertas altos ou críticos abertos: $count"
+          test "$count" -eq 0
 
   validate:
     runs-on: ubuntu-latest
@@ -49,6 +58,9 @@ jobs:
         with: { terraform_version: "1.17.3", terraform_wrapper: false }
       - run: scripts/validate.sh
       - run: scripts/promote_test.sh
+      - run: scripts/repo_test.sh
+      - run: scripts/guard_test.sh
+      - run: scripts/e2e_test.sh
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -15,7 +15,7 @@ resultados. Evidências de execução ficam no README.
 | Portão | Reprova quando |
 |---|---|
 | Testes da API | qualquer teste falha |
-| CodeQL (SAST) | há alerta novo de severidade alta ou crítica |
+| CodeQL (SAST) | há alerta aberto de severidade alta ou crítica |
 | Trivy na imagem | há vulnerabilidade alta ou crítica com correção disponível |
 | Trivy nos manifests | há configuração insegura alta ou crítica |
 | Trivy no Terraform | há configuração insegura alta ou crítica |

@@ -13,6 +13,7 @@ docs/superpowers/
 *.pem
 .secrets.local
 kubeconfig*
+!scripts/kubeconfig.sh
 
 # Terraform e emulador (o .terraform.lock.hcl é versionado)
 .terraform/
