@@ -39,14 +39,27 @@ var rules = []func(string) string{
 	rule{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), removed}.apply,
 }
 
+// Par "name"/"value" do Kubernetes, em YAML (bloco ou fluxo) ou JSON; num diff pode haver o valor antigo e o novo.
+const (
+	envName = `(?i)\bname[\\"']*[ \t]*:[ \t]*[\\"']*[\w.-]*(?:password|secret|token|key)[\w.-]*[\\"']*[ \t]*`
+	envKey  = `[\\"']*value[\\"']*[ \t]*:[ \t]*`
+	quoted  = `"(?:\\.|[^"\\\r\n])*"?|'(?:''|[^'\r\n])*'?|\\+"[^"\r\n]*`
+	// Na linha seguinte o valor vai até o fim dela; na mesma linha, até a vírgula ou o fecho.
+	nextLine = `((?:[ \t]*,)?[ \t]*(?:#[^\r\n]*)?\r?\n[ \t+-]*` + envKey + `)(` + quoted + `|[^\r\n]+)`
+	sameLine = `(,[ \t]*` + envKey + `)(` + quoted + `|\$\{\{?[^}\r\n]*\}\}?|[^\s,}\]][^\r\n,}\]]*)`
+)
+
+var (
+	envPair  = regexp.MustCompile(envName + `(?:` + nextLine + `|` + sameLine + `)+`)
+	envValue = regexp.MustCompile(`(?i)` + nextLine + `|` + sameLine)
+	envQuote = regexp.MustCompile(`^\\*["']?`)
+)
+
 var (
 	// Valor entre aspas, ou o resto da linha. Um "=" no início do valor é código (":=").
 	header     = regexp.MustCompile(`(?i)(authorization[\\"']*[ \t]*(?::=|[:=])[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^= \t\r\n][^\r\n]*)`)
 	bearer     = regexp.MustCompile(`(?i)bearer[ \t]+[A-Za-z0-9._~+/=:|%-]{8,}`)
 	assignment = regexp.MustCompile(`(?i)((?:password|passwd|secret[_-]?key|secret|private[_-]?key|token|api[_-]?key|access[_-]?key|client-key-data|tls\.key)[\\"']*[ \t]*(?::=|=>|==|[:=])[ \t]*)("[^\s"',)](?:\\.|[^"\\\r\n]|"[^\s"'\\,;:}\])])*"?|"(?:\\.|[^"\\\r\n])*"|'[^\s'",)][^'\r\n]*'?|'[^'\r\n]*'|\\+"[^"\r\n]*|(?:\\+')?[^\s"'](?:[^\s"',]|,+[^\s"',\\{\[]|["']+[^\s"',;:}\])])*)`)
-	// Par "name"/"value" do Kubernetes; num diff pode haver o valor antigo e o novo.
-	envPair  = regexp.MustCompile(`(?i)\bname:[ \t]*["']?[\w.-]*(?:password|secret|token|key)[\w.-]*["']?[ \t]*(?:\r?\n[ \t+-]*value:[^\r\n]*)+`)
-	envValue = regexp.MustCompile(`(\n[ \t+-]*value:[ \t]*)([^\r\n]+)`)
 	// Referências a variáveis e literais vazios, que não são o segredo em si.
 	notSecret = regexp.MustCompile(`^(?:\$\{\{|\$\{[A-Za-z_]\w*\}|\$\(|\$[A-Z_][A-Z0-9_]*\W*$|(?i:true|false|null|none|nil)\W*$)`)
 	call      = regexp.MustCompile(`^[A-Za-z_][\w.]*\(`)
@@ -90,16 +103,14 @@ func redactEnv(s string) string {
 	return envPair.ReplaceAllStringFunc(s, func(pair string) string {
 		return envValue.ReplaceAllStringFunc(pair, func(m string) string {
 			g := envValue.FindStringSubmatch(m)
-			key, value := g[1], g[2]
-			quote := ""
-			if value[0] == '"' || value[0] == '\'' {
-				quote = value[:1]
-			}
-			body := strings.Trim(value, `"' \t`)
+			// Só um dos dois pares de grupos casa.
+			key, value := g[1]+g[3], g[2]+g[4]
+			open := envQuote.FindString(value)
+			body := strings.TrimRight(value[len(open):], "\"'\\ \t\r")
 			if body == "" || notSecret.MatchString(body) {
 				return m
 			}
-			return key + quote + removed + quote
+			return key + open + removed + value[len(open)+len(body):]
 		})
 	})
 }

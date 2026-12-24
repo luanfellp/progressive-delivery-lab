@@ -1,6 +1,7 @@
 package diagnose
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -104,55 +105,57 @@ func TestRedactLeaks(t *testing.T) {
 	const s = "S3cr3tValue99"
 	jwt := "eyJ" + s + ".eyJ" + s + "." + s
 	cases := map[string]string{
-		"ApiKey":                   "Authorization: ApiKey " + s,
-		"sem esquema":              "Authorization: " + s,
-		"Digest":                   `Authorization: Digest username="u", nonce="n", response="` + s + `"`,
-		"AWS4":                     "Authorization: AWS4-HMAC-SHA256 Credential=x/y, SignedHeaders=host, Signature=" + s,
-		"esquema novo em JSON":     `{"Authorization":"Custom ` + s + `"}`,
-		"Digest em JSON":           `{"authorization":"Digest response=\"` + s + `\""}`,
-		"esquema em JSON escapado": `{\"Authorization\":\"ApiKey2 ` + s + `\"}`,
-		"password=":                "password=" + s,
-		"senha curta":              "password=S3cr3t",
-		"senha com símbolos":       "PASSWORD=a,b;" + s,
-		"senha com espaços":        `password: "um dois ` + s + `"`,
-		"api_key em JSON":          `"api_key": "` + s + `"`,
-		"token no diff":            "+  token: " + s,
-		"DB_PASSWORD":              "+DB_PASSWORD: " + s,
-		"AWS_SECRET_ACCESS_KEY":    "AWS_SECRET_ACCESS_KEY=" + s,
-		"JSON escapado":            `{\"password\":\"` + s + `\"}`,
-		"client-key-data":          "client-key-data: LS0tLS1CRUdJTi" + s,
-		"tls.key":                  "tls.key: LS0tLS1CRUdJTi" + s,
-		"base64 quebrado":          "key: LS0tLS1CRUdJTiBQUklWQVRF\n    " + s + s,
-		"JWT solto":                "got " + jwt + " from api",
-		"URL postgres":             "postgres://app:" + s + "@localhost/db",
-		"URL sem usuário":          "redis://:" + s + "@redis:6379",
-		"URL com # e !":            "postgres://app:ab#!" + s + "@db:5432",
-		"AWS temporária":           "ASIA" + strings.ToUpper(s) + "ABCDEF",
-		"token Google":             "ya29." + s + s,
-		"sk-proj":                  "sk-proj-" + s + s,
-		"Bearer solto":             "sent Bearer " + s,
-		"literal Go":               `password := "` + s + `"`,
-		"literal Go authorization": `authorization := "` + s + `"`,
-		"Token com parâmetro":      `Authorization: Token token="` + s + `"`,
-		"ApiKey com parâmetro":     `Authorization: ApiKey key="` + s + `"`,
-		"aspas sem fechar":         `password="` + s,
-		"token sem fechar aspas":   `token: "` + s,
-		"aspas simples sem fechar": "PGPASSWORD='" + s,
-		"aspas no meio":            `password=abc"` + s,
-		"SECRET_KEY":               "SECRET_KEY=" + s,
-		"private_key":              `"private_key": "` + s + `"`,
-		"env do Kubernetes":        "- name: DB_PASSWORD\n  value: " + s,
-		"env com aspas":            "- name: API_TOKEN\n  value: \"" + s + "\"",
-		"env no diff":              "+        - name: CLIENT_SECRET\n+          value: " + s,
-		"env removido no diff":     "-        - name: SIGNING_KEY\n-          value: " + s,
-		"env com valor trocado":    "         - name: DB_PASSWORD\n-          value: " + s + "a\n+          value: " + s + "b",
-		"Bearer com |":             "sent Bearer 1|" + s,
-		"Bearer com : e %":         "sent Bearer ab:%2F" + s,
-		"aspa dentro das aspas":    `password="abc"` + s,
-		"senha com cifrão":         "password=$3cr3tValue99",
-		"senha com parêntese":      `password="S3cr3t(abc99"`,
-		"senha começando por none": "password=none-S3cr3t99",
-		"escapado com espaços":     `{\"password\":\"um dois ` + s + `\"}`,
+		"ApiKey":                     "Authorization: ApiKey " + s,
+		"sem esquema":                "Authorization: " + s,
+		"Digest":                     `Authorization: Digest username="u", nonce="n", response="` + s + `"`,
+		"AWS4":                       "Authorization: AWS4-HMAC-SHA256 Credential=x/y, SignedHeaders=host, Signature=" + s,
+		"esquema novo em JSON":       `{"Authorization":"Custom ` + s + `"}`,
+		"Digest em JSON":             `{"authorization":"Digest response=\"` + s + `\""}`,
+		"esquema em JSON escapado":   `{\"Authorization\":\"ApiKey2 ` + s + `\"}`,
+		"password=":                  "password=" + s,
+		"senha curta":                "password=S3cr3t",
+		"senha com símbolos":         "PASSWORD=a,b;" + s,
+		"senha com espaços":          `password: "um dois ` + s + `"`,
+		"api_key em JSON":            `"api_key": "` + s + `"`,
+		"token no diff":              "+  token: " + s,
+		"DB_PASSWORD":                "+DB_PASSWORD: " + s,
+		"AWS_SECRET_ACCESS_KEY":      "AWS_SECRET_ACCESS_KEY=" + s,
+		"JSON escapado":              `{\"password\":\"` + s + `\"}`,
+		"client-key-data":            "client-key-data: LS0tLS1CRUdJTi" + s,
+		"tls.key":                    "tls.key: LS0tLS1CRUdJTi" + s,
+		"base64 quebrado":            "key: LS0tLS1CRUdJTiBQUklWQVRF\n    " + s + s,
+		"JWT solto":                  "got " + jwt + " from api",
+		"URL postgres":               "postgres://app:" + s + "@localhost/db",
+		"URL sem usuário":            "redis://:" + s + "@redis:6379",
+		"URL com # e !":              "postgres://app:ab#!" + s + "@db:5432",
+		"AWS temporária":             "ASIA" + strings.ToUpper(s) + "ABCDEF",
+		"token Google":               "ya29." + s + s,
+		"sk-proj":                    "sk-proj-" + s + s,
+		"Bearer solto":               "sent Bearer " + s,
+		"literal Go":                 `password := "` + s + `"`,
+		"literal Go authorization":   `authorization := "` + s + `"`,
+		"Token com parâmetro":        `Authorization: Token token="` + s + `"`,
+		"ApiKey com parâmetro":       `Authorization: ApiKey key="` + s + `"`,
+		"aspas sem fechar":           `password="` + s,
+		"token sem fechar aspas":     `token: "` + s,
+		"aspas simples sem fechar":   "PGPASSWORD='" + s,
+		"aspas no meio":              `password=abc"` + s,
+		"SECRET_KEY":                 "SECRET_KEY=" + s,
+		"private_key":                `"private_key": "` + s + `"`,
+		"env do Kubernetes":          "- name: DB_PASSWORD\n  value: " + s,
+		"env com aspas":              "- name: API_TOKEN\n  value: \"" + s + "\"",
+		"env no diff":                "+        - name: CLIENT_SECRET\n+          value: " + s,
+		"env removido no diff":       "-        - name: SIGNING_KEY\n-          value: " + s,
+		"env com valor trocado":      "         - name: DB_PASSWORD\n-          value: " + s + "a\n+          value: " + s + "b",
+		"Bearer com |":               "sent Bearer 1|" + s,
+		"Bearer com : e %":           "sent Bearer ab:%2F" + s,
+		"aspa dentro das aspas":      `password="abc"` + s,
+		"env com aspa YAML escapada": "- name: DB_PASSWORD\n  value: 'ab''" + s + "'",
+		"env com comentário no diff": "  - name: DB_PASSWORD\n-   value: \"" + s + "a\" # antigo\n+   value: \"" + s + "b\"",
+		"senha com cifrão":           "password=$3cr3tValue99",
+		"senha com parêntese":        `password="S3cr3t(abc99"`,
+		"senha começando por none":   "password=none-S3cr3t99",
+		"escapado com espaços":       `{\"password\":\"um dois ` + s + `\"}`,
 	}
 	for name, in := range cases {
 		out := Redact(in, false)
@@ -207,6 +210,43 @@ func TestRedactKeepsDiagnosticText(t *testing.T) {
 		"invalid bearer\nauthentication1234",
 		"bearer authentication.",
 		`authorization := r.Header.Get("Authorization")`,
+	} {
+		if out := Redact(in, false); out != in {
+			t.Errorf("%q: %q", in, out)
+		}
+	}
+}
+
+func TestRedactEnvPairOnOneLineOrJSON(t *testing.T) {
+	const s = "S3cr3tValue99"
+	for _, format := range []string{
+		"- { name: DB_PASSWORD, value: %s }",
+		"+            - { name: DB_PASSWORD, value: %s }",
+		"-            - {name: API_TOKEN, value: \"%s\"}",
+		"env: [{name: DB_PASSWORD, value: %s}]",
+		"env: [{name: DB_PASSWORD, value: '%s'}, {name: HOST, value: db}]",
+		`{"name":"DB_PASSWORD","value":"%s"}`,
+		`+ {"name": "DB_PASSWORD", "value": "%s"},`,
+		`{\"name\":\"DB_PASSWORD\",\"value\":\"%s\"}`,
+		"  \"name\": \"DB_PASSWORD\",\n  \"value\": \"%s\"\n}",
+		"  \"name\": \"DB_PASSWORD\",\n  \"value\": \"%s\",\n  \"x\": 1",
+	} {
+		in, want := fmt.Sprintf(format, s), fmt.Sprintf(format, "[removido]")
+		if out := Redact(in, false); out != want {
+			t.Errorf("%q: %q", in, out)
+		}
+	}
+}
+
+func TestRedactEnvPairKeepsReferences(t *testing.T) {
+	for _, in := range []string{
+		"- name: USE_TOKEN\n  value: \"true\"",
+		"- name: USE_TOKEN\n  value: true\t",
+		`{"name":"USE_TOKEN","value":"true"}`,
+		"- { name: API_TOKEN, value: ${API_TOKEN} }",
+		"- { name: API_TOKEN, value: ${{ secrets.X }} }",
+		"- { name: API_TOKEN, valueFrom: { secretKeyRef: { name: a, key: b } } }",
+		"- { name: HOST, value: db.internal }",
 	} {
 		if out := Redact(in, false); out != in {
 			t.Errorf("%q: %q", in, out)
