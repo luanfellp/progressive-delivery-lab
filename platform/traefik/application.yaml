@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://traefik.github.io/charts
+    chart: traefik
+    targetRevision: 43.3.1
+    helm:
+      skipCrds: true # os CRDs do Gateway API vêm de platform/gateway-api
+      valuesObject:
+        providers:
+          kubernetesGateway: { enabled: true }
+          kubernetesCRD: { enabled: false }
+          kubernetesIngress: { enabled: false }
+        ingressClass: { enabled: false }
+        api: { dashboard: false }
+        gateway:
+          name: lab
+          listeners:
+            web:
+              port: 8000
+              protocol: HTTP
+              namespacePolicy: { from: All }
+        service:
+          spec: { type: ClusterIP }
+        resources:
+          requests: { cpu: 50m, memory: 64Mi }
+          limits: { memory: 192Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

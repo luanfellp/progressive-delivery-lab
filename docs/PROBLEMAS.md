@@ -33,3 +33,20 @@ Somente problemas que ocorreram, com sintoma, causa e correção.
   mostra `inotify_init: too many open files`.
 - **Causa:** `fs.inotify.max_user_instances=128`, limite já dividido com outro cluster kind na máquina.
 - **Correção:** elevar o limite para 512 com `sysctl`. `scripts/up.sh` verifica o valor antes de começar.
+
+## CRDs do Gateway API em conflito
+
+- **Sintoma:** `kubectl apply --server-side` dos CRDs do Gateway API falha com conflito de campos.
+- **Causa:** o k3s 1.37 já instala os CRDs padrão (v1.6.3), mesmo com o Traefik embutido desligado.
+- **Correção:** usar os CRDs do k3s. O Traefik 3.8.2 aceitou o `GatewayClass` e programou o `Gateway`.
+
+## Chart do Traefik recusa `service.type`
+
+- **Sintoma:** a Application fica `Unknown`, com `additional properties 'type' not allowed`.
+- **Correção:** o chart 43.3.1 usa `service.spec.type`.
+
+## Nó fantasma após reiniciar o emulador
+
+- **Sintoma:** o cluster recriado aparece com dois nós.
+- **Causa:** o emulador guarda o estado em memória e reaproveita o volume do k3s anterior.
+- **Correção:** `up.sh` e `down.sh` removem o contêiner e o volume antigos.

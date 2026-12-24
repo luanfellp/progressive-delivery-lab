@@ -16,3 +16,19 @@ Cada decisão registra o que foi escolhido, por quê, o que foi descartado e qua
 - **Limite:** memória e desempenho são características esperadas da linguagem. Não foram medidos nem
   comparados neste projeto.
 - **Mudaria se:** a aplicação dependesse de bibliotecas disponíveis principalmente em outra linguagem.
+
+## D2. GCP simulado com floci-gcp
+
+- **Decisão:** o cluster é criado por Terraform, com o provider do Google, contra o floci-gcp. Por trás há
+  um k3s real em contêiner.
+- **Por quê:** mantém o fluxo de infraestrutura como código do GCP sem conta nem faturamento.
+- **Descartado:** kind, mais simples, mas sem a camada de Terraform.
+- **Limite:** não é GKE. Node pools não criam nós, e rede privada e autoscaling não são aplicados.
+- **Exige na máquina:** Docker publicando em `127.0.0.1` por padrão e
+  `fs.inotify.max_user_instances` de pelo menos 512.
+
+## D3. Gateway API do k3s e Traefik próprio
+
+- **Decisão:** usar os CRDs que o k3s instala e o Traefik 3.8.2 pelo chart 43.3.1, entregue pelo Argo CD.
+- **Por quê:** evita disputar os mesmos CRDs com o k3s.
+- **Mudaria se:** o plugin do Argo Rollouts exigisse uma versão do Gateway API que o k3s não traz.
