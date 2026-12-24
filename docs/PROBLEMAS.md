@@ -9,6 +9,7 @@ Somente problemas que ocorreram, com sintoma, causa e correção.
   genérica do QEMU, sem AVX.
 - **Correção:** `scripts/build-emulator.sh` compila a variante em Java da mesma versão quando a CPU não
   tem AVX2.
+- **Resolvido na origem:** com o tipo de CPU da VM alterado para `host`, a imagem oficial inicia.
 
 ## Sem BuildKit, o Dockerfile do emulador falha
 
