@@ -99,3 +99,92 @@ func TestTruncateSplit(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactLeaks(t *testing.T) {
+	const s = "S3cr3tValue99"
+	jwt := "eyJ" + s + ".eyJ" + s + "." + s
+	cases := map[string]string{
+		"ApiKey":                   "Authorization: ApiKey " + s,
+		"sem esquema":              "Authorization: " + s,
+		"Digest":                   `Authorization: Digest username="u", nonce="n", response="` + s + `"`,
+		"AWS4":                     "Authorization: AWS4-HMAC-SHA256 Credential=x/y, SignedHeaders=host, Signature=" + s,
+		"esquema novo em JSON":     `{"Authorization":"Custom ` + s + `"}`,
+		"Digest em JSON":           `{"authorization":"Digest response=\"` + s + `\""}`,
+		"esquema em JSON escapado": `{\"Authorization\":\"ApiKey2 ` + s + `\"}`,
+		"password=":                "password=" + s,
+		"senha curta":              "password=S3cr3t",
+		"senha com símbolos":       "PASSWORD=a,b;" + s,
+		"senha com espaços":        `password: "um dois ` + s + `"`,
+		"api_key em JSON":          `"api_key": "` + s + `"`,
+		"token no diff":            "+  token: " + s,
+		"DB_PASSWORD":              "+DB_PASSWORD: " + s,
+		"AWS_SECRET_ACCESS_KEY":    "AWS_SECRET_ACCESS_KEY=" + s,
+		"JSON escapado":            `{\"password\":\"` + s + `\"}`,
+		"client-key-data":          "client-key-data: LS0tLS1CRUdJTi" + s,
+		"tls.key":                  "tls.key: LS0tLS1CRUdJTi" + s,
+		"base64 quebrado":          "key: LS0tLS1CRUdJTiBQUklWQVRF\n    " + s + s,
+		"JWT solto":                "got " + jwt + " from api",
+		"URL postgres":             "postgres://app:" + s + "@localhost/db",
+		"URL sem usuário":          "redis://:" + s + "@redis:6379",
+		"URL com # e !":            "postgres://app:ab#!" + s + "@db:5432",
+		"AWS temporária":           "ASIA" + strings.ToUpper(s) + "ABCDEF",
+		"token Google":             "ya29." + s + s,
+		"sk-proj":                  "sk-proj-" + s + s,
+		"Bearer solto":             "sent Bearer " + s,
+		"literal Go":               `password := "` + s + `"`,
+		"literal Go authorization": `authorization := "` + s + `"`,
+		"Token com parâmetro":      `Authorization: Token token="` + s + `"`,
+		"ApiKey com parâmetro":     `Authorization: ApiKey key="` + s + `"`,
+		"senha com cifrão":         "password=$3cr3tValue99",
+		"senha com parêntese":      `password="S3cr3t(abc99"`,
+		"senha começando por none": "password=none-S3cr3t99",
+		"escapado com espaços":     `{\"password\":\"um dois ` + s + `\"}`,
+	}
+	for name, in := range cases {
+		out := Redact(in, false)
+		if strings.Contains(strings.ToLower(out), "s3cr3t") || !strings.Contains(out, "[removido]") {
+			t.Errorf("%s: %q", name, out)
+		}
+	}
+}
+
+func TestRedactKeepsValuesNames(t *testing.T) {
+	for in, want := range map[string]string{
+		"+DB_PASSWORD: S3cr3tValue99":                 "+DB_PASSWORD: [removido]",
+		`{"api_key": "S3cr3tValue99", "n": 1}`:        `{"api_key": "[removido]", "n": 1}`,
+		`{"Authorization":"Custom abc123", "n": 1}`:   `{"Authorization":"[removido]", "n": 1}`,
+		"postgres://app:S3cr3t@localhost/db":          "postgres://[removido]@localhost/db",
+		"Authorization: ApiKey abc123\nHTTP 401 aqui": "Authorization: [removido]\nHTTP 401 aqui",
+		"Authorization: Bearer abc123 depois":         "Authorization: [removido] depois",
+		`{\"password\":\"um dois tres\"}`:             `{\"password\":\"[removido]\"}`,
+	} {
+		if out := Redact(in, false); out != want {
+			t.Errorf("%q: %q", in, out)
+		}
+	}
+}
+
+func TestRedactKeepsDiagnosticText(t *testing.T) {
+	for _, in := range []string{
+		`token := os.Getenv("X")`,
+		`token = os.Getenv("X")`,
+		"password: ${{ secrets.X }}",
+		"automountServiceAccountToken: false",
+		"secretName: foo",
+		"unexpected token: }",
+		"http://host:8080/a@v1",
+		"missing bearer token in request",
+		"authorization token expired for user",
+		"password: ${DB_PASSWORD}",
+		"password=$DB_PASSWORD",
+		"token: $(cat /run/token)",
+		"token: null,",
+		"invalid bearer\nauthentication1234",
+		"bearer authentication.",
+		`authorization := r.Header.Get("Authorization")`,
+	} {
+		if out := Redact(in, false); out != in {
+			t.Errorf("%q: %q", in, out)
+		}
+	}
+}

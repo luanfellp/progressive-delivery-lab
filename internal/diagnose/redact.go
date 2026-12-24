@@ -4,23 +4,110 @@ package diagnose
 import (
 	"net/netip"
 	"regexp"
+	"strings"
+	"unicode"
 )
 
 const removed = "[removido]"
 
-// Os prefixos de token não exigem borda de palavra: em log escapado eles vêm colados a um "\n".
-var secrets = []*regexp.Regexp{
-	// A chave privada vem primeiro; sem a linha de fim, apaga até o final do texto.
-	regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----|\z)`),
-	regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}`),
-	regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`),
-	regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{16,}`),
-	regexp.MustCompile(`AIza[A-Za-z0-9_-]{35,}`),
-	regexp.MustCompile(`AKIA[A-Z0-9]{16,}`),
-	regexp.MustCompile(`(?i)bearer\s+[^\s"']+`),
-	regexp.MustCompile(`(?i)authorization[\\"'\s:=\[]+(?:basic|token)\s+[^\s"']+`),
+type rule struct {
+	re   *regexp.Regexp
+	repl string
+}
+
+func (r rule) apply(s string) string { return r.re.ReplaceAllString(s, r.repl) }
+
+// A ordem importa: blocos e URLs antes dos padrões que só reconheceriam um pedaço deles.
+var rules = []func(string) string{
+	// Sem a linha de fim, a chave privada é apagada até o final do texto.
+	rule{regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----|\z)`), removed}.apply,
+	// Bloco PEM em base64 ("-----BEGIN"), inclusive quebrado em várias linhas.
+	rule{regexp.MustCompile(`LS0tLS1CRUdJTi[A-Za-z0-9+/=]+(?:\r?\n[ \t+-]*[A-Za-z0-9+/=]{20,})*`), removed}.apply,
+	// Usuário e senha em URL.
+	rule{regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s"']*:[^/\s"']+@`), "${1}" + removed + "@"}.apply,
+	// Esquemas de um só token: preserva o que vem depois na linha. Os demais caem em redactHeader.
+	rule{regexp.MustCompile(`(?i)(authorization[\\"']*[ \t]*[:=][ \t\\"'\[]*)(?:bearer|basic)[ \t]+[^\s"']+`), "${1}" + removed}.apply,
+	redactHeader,
+	redactBearer,
+	// Os prefixos de token não exigem borda de palavra: em log escapado eles vêm colados a um "\n".
+	rule{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}`), removed}.apply,
+	rule{regexp.MustCompile(`AIza[A-Za-z0-9_-]{35,}|ya29\.[A-Za-z0-9_-]{16,}|A[KS]IA[A-Z0-9]{16,}`), removed}.apply,
+	rule{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), removed}.apply,
+	redactAssignments,
 	// O domínio de topo só tem letras, para não apagar versões como modulo@v1.2.3.
-	regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`),
+	rule{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), removed}.apply,
+}
+
+var (
+	// Valor entre aspas, ou o resto da linha. Um "=" no início do valor é código (":=").
+	header     = regexp.MustCompile(`(?i)(authorization[\\"']*[ \t]*(?::=|[:=])[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^= \t\r\n][^\r\n]*)`)
+	bearer     = regexp.MustCompile(`(?i)bearer[ \t]+[A-Za-z0-9._~+/=-]{8,}`)
+	assignment = regexp.MustCompile(`(?i)((?:password|passwd|secret|token|api[_-]?key|access[_-]?key|client-key-data|tls\.key)[\\"']*[ \t]*(?::=|=>|==|[:=])[ \t]*)("(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|\\+"[^"\r\n]*|(?:\\+')?[^\s"']+)`)
+	// Referências a variáveis e literais vazios, que não são o segredo em si.
+	notSecret = regexp.MustCompile(`^(?:\$\{\{|\$\{[A-Za-z_]\w*\}|\$\(|\$[A-Z_][A-Z0-9_]*\W*$|(?i:true|false|null|none|nil)\W*$)`)
+	call      = regexp.MustCompile(`^[A-Za-z_][\w.]*\(`)
+)
+
+func redactHeader(s string) string {
+	return header.ReplaceAllStringFunc(s, func(m string) string {
+		key := header.FindStringSubmatch(m)[1]
+		value := m[len(key):]
+		// Já limpo pela regra de um token: o resto da linha é diagnóstico.
+		if strings.HasPrefix(strings.TrimLeft(value, `[\"'`), removed[1:]) {
+			return m
+		}
+		q := value[0]
+		quoted := q == '"' || q == '\''
+		// ":=" sem aspas é código, como r.Header.Get.
+		if !quoted && strings.Contains(key, ":=") {
+			return m
+		}
+		if quoted {
+			return key + string(q) + removed + string(q)
+		}
+		return key + removed
+	})
+}
+
+// redactBearer só age sobre o que parece um token, para manter frases como "missing bearer token".
+func redactBearer(s string) string {
+	return bearer.ReplaceAllStringFunc(s, func(m string) string {
+		token := strings.TrimRight(strings.Fields(m)[1], ".")
+		onlyLetters := strings.IndexFunc(token, func(r rune) bool { return !unicode.IsLetter(r) }) < 0
+		if len(token) < 8 || onlyLetters && len(token) < 20 {
+			return m
+		}
+		return removed
+	})
+}
+
+// redactAssignments mantém o nome da chave e troca só o valor.
+func redactAssignments(s string) string {
+	return assignment.ReplaceAllStringFunc(s, func(m string) string {
+		g := assignment.FindStringSubmatch(m)
+		key, value := g[1], g[2]
+		body := strings.TrimLeft(value, `\`)
+		open, end := "", ""
+		if body != "" && (body[0] == '"' || body[0] == '\'') {
+			open = value[:len(value)-len(body)+1]
+			body = body[1:]
+			if len(open) == 1 && strings.HasSuffix(body, open) {
+				body, end = body[:len(body)-1], open
+			} else if len(open) > 1 {
+				// Barras finais pertencem à aspa escapada que fecha o valor.
+				trimmed := strings.TrimRight(body, `\`)
+				body, end = trimmed, body[len(trimmed):]
+			}
+		}
+		minimum := 8
+		if strings.HasPrefix(strings.ToLower(key), "passw") {
+			minimum = 4
+		}
+		if len(body) < minimum || notSecret.MatchString(body) || open == "" && call.MatchString(body) {
+			return m
+		}
+		return key + open + removed + end
+	})
 }
 
 var (
@@ -31,8 +118,8 @@ var (
 // Redact troca segredos por [removido]. Com local, remove também IPs privados e caminhos em /home.
 // Deve ser aplicada antes de Truncate: um corte pode deixar um pedaço de token que nenhum padrão reconhece.
 func Redact(s string, local bool) string {
-	for _, re := range secrets {
-		s = re.ReplaceAllString(s, removed)
+	for _, apply := range rules {
+		s = apply(s)
 	}
 	if !local {
 		return s
