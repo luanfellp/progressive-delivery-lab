@@ -130,6 +130,7 @@ func (g *GitHub) CIEvidence(ctx context.Context, runID int64) (Evidence, []strin
 	}
 	// O diff ajuda, mas não é indispensável: o GitHub recusa os grandes demais.
 	if diff, err := g.call(ctx, http.MethodGet, g.url(diffPath), diffMedia, nil, nil); err != nil {
+		ev.DiffErr = err
 		summary.WriteString("O diff não está disponível.\n")
 	} else {
 		ev.Diff = string(diff.body)

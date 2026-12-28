@@ -146,8 +146,11 @@ func TestAnalyzeRefusalWritesNothing(t *testing.T) {
 	}{
 		{http.StatusOK, geminiAnswer("SAFETY", `[{"text":"TEXTO-DO-MODELO"}]`), "recusou"},
 		{http.StatusOK, `{}`, "não devolveu texto"},
-		{http.StatusOK, geminiAnswer("OTHER", `[{"text":"TEXTO-DO-MODELO"}]`), "falha na chamada"},
-		{http.StatusBadRequest, `{"error":{"code":400,"message":"CORPO-DO-ERRO EVIDENCIA-SECRETA"}}`, "falha na chamada"},
+		{http.StatusOK, geminiAnswer("OTHER", `[{"text":"TEXTO-DO-MODELO"}]`), "o modelo interrompeu a resposta"},
+		{http.StatusBadRequest, `{"error":{"code":400,"message":"CORPO-DO-ERRO EVIDENCIA-SECRETA"}}`, "falha na chamada do modelo (HTTP 400)\n"},
+		// Sem código utilizável no corpo, não se inventa um.
+		{http.StatusBadRequest, `{"error":{"message":"CORPO-DO-ERRO"}}`, "falha na chamada do modelo\n"},
+		{http.StatusBadRequest, `{"error":{"code":7777777,"message":"CORPO-DO-ERRO"}}`, "falha na chamada do modelo\n"},
 	}
 	for _, c := range cases {
 		f := failedCI(t)
@@ -176,6 +179,28 @@ func TestAnalyzeCanary(t *testing.T) {
 			t.Errorf("falta %q", want)
 		}
 	}
+}
+
+func TestAnalyzeClaudeHTTPErrorLogsOnlyStatus(t *testing.T) {
+	f := failedCI(t)
+	model, _, _ := fakeAPI(t, http.StatusUnauthorized,
+		`{"type":"error","error":{"type":"authentication_error","message":"CORPO-DO-ERRO"}}`)
+	env := environment(map[string]string{"DIAGNOSE_PROVIDER": "claude", "ANTHROPIC_API_KEY": testKey})
+	skipped(t, env, Endpoints{f.url, model}, "claude: falha na chamada do modelo (HTTP 401)\n")
+}
+
+// A falta do diff é anotada, mas o diagnóstico continua.
+func TestAnalyzeWarnsWithoutDiff(t *testing.T) {
+	f := failedCI(t)
+	f.diffStatus = http.StatusNotAcceptable
+	model, _, _ := fakeAPI(t, http.StatusOK, modelOK)
+	out := filepath.Join(t.TempDir(), "comment.json")
+	code, log := runCLI(t, environment(nil), Endpoints{f.url, model}, "analyze", "-run", "99", "-out", out)
+	want := "::warning::diff indisponível: GitHub: GET /repos/dono/repo/pulls/7: status 406\n"
+	if code != 0 || log != want {
+		t.Errorf("saída %d, log %q", code, log)
+	}
+	readComment(t, out)
 }
 
 // Sem DIAGNOSE_PROVIDER o provedor é o Claude.

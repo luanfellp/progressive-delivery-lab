@@ -5,4 +5,5 @@ type Evidence struct {
 	Kind, SHA           string // Kind: "ci" ou "canary"
 	PR                  int
 	Context, Logs, Diff string
+	DiffErr             error // por que o diff do CI ficou de fora; vai para o log, não para o modelo
 }

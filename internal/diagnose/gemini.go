@@ -52,7 +52,7 @@ func (g *gemini) Diagnose(ctx context.Context, r Request) (string, error) {
 	switch reason := finishReason(resp); reason {
 	case "", genai.FinishReasonUnspecified, genai.FinishReasonStop, genai.FinishReasonMaxTokens:
 	default:
-		return "", fmt.Errorf("%s: resposta interrompida (%s)", g.Name(), reason)
+		return "", fmt.Errorf("%s: %w (%s)", g.Name(), ErrInterrupted, reason)
 	}
 	return answer(g.Name(), resp.Text())
 }

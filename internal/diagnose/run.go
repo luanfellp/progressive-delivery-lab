@@ -110,6 +110,9 @@ func (c command) analyze(ctx context.Context, args []string) error {
 		if ev, failed, err = g.CIEvidence(ctx, *runID); err != nil {
 			return err
 		}
+		if ev.DiffErr != nil {
+			fmt.Fprintf(c.out, "::warning::diff indisponível: %v\n", ev.DiffErr)
+		}
 		if len(failed) == 0 {
 			fmt.Fprintln(c.out, "nenhum job falhou; nada a publicar")
 			return nil
@@ -141,7 +144,12 @@ func (c command) analyze(ctx context.Context, args []string) error {
 	if err != nil {
 		// Só mensagens fixas: o erro do SDK traz o corpo da resposta, que pode repetir as evidências.
 		reason := "falha na chamada do modelo"
+		var status statusError
 		switch {
+		case errors.As(err, &status):
+			reason = fmt.Sprintf("%s (%v)", reason, status)
+		case errors.Is(err, ErrInterrupted):
+			reason = ErrInterrupted.Error()
 		case errors.Is(err, ErrRefused):
 			reason = ErrRefused.Error()
 		case errors.Is(err, ErrEmpty):

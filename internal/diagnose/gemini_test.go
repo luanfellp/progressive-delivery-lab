@@ -108,7 +108,7 @@ func TestGeminiInterruptedAnswer(t *testing.T) {
 	for _, finish := range []string{"OTHER", "LANGUAGE", "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "MOTIVO_NOVO"} {
 		url, _, _ := fakeAPI(t, http.StatusOK, geminiAnswer(finish, partial))
 		text, err := diagnose(t, "gemini", url)
-		if err == nil || text != "" || errors.Is(err, ErrRefused) || errors.Is(err, ErrEmpty) {
+		if !errors.Is(err, ErrInterrupted) || text != "" || errors.Is(err, ErrRefused) || errors.Is(err, ErrEmpty) {
 			t.Errorf("%s: texto=%q erro=%v", finish, text, err)
 		}
 	}
