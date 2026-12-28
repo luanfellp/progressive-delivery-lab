@@ -26,7 +26,7 @@ func environment(extra map[string]string) func(string) string {
 func runCLI(t *testing.T, getenv func(string) string, urls Endpoints, args ...string) (int, string) {
 	t.Helper()
 	var out bytes.Buffer
-	code := Run(context.Background(), args, getenv, &out, &out, urls)
+	code := Run(context.Background(), args, getenv, nil, &out, &out, urls)
 	for _, secret := range []string{testKey, testToken, "EVIDENCIA-SECRETA", "TEXTO-DO-MODELO", "CORPO-DO-ERRO"} {
 		if strings.Contains(out.String(), secret) {
 			t.Errorf("a saída expõe %q: %s", secret, out.String())

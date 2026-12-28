@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,5 +44,28 @@ func TestMetricsUseRouteTemplateAndStatus(t *testing.T) {
 	}
 	if strings.Contains(body, "nao-existe-42") {
 		t.Fatal("URL crua virou rótulo")
+	}
+}
+
+func TestServerErrorIsLogged(t *testing.T) {
+	var buf bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	get(New(0, "v"), "/api/items")
+	get(New(1, "v"), "/healthz")
+	if buf.Len() != 0 {
+		t.Fatalf("resposta sem erro não é registrada: %s", buf.String())
+	}
+	get(New(1, "v"), "/api/items?token=segredo")
+	line := buf.String()
+	if strings.Count(line, "\n") != 1 || !strings.Contains(line, "/api/items") || !strings.Contains(line, "500") {
+		t.Fatalf("linha inesperada: %q", line)
+	}
+	for _, leak := range []string{"ERROR_RATE", "falha injetada", "segredo"} {
+		if strings.Contains(line, leak) {
+			t.Fatalf("o log não pode conter %q: %q", leak, line)
+		}
 	}
 }

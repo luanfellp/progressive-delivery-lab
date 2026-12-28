@@ -20,7 +20,8 @@ const (
 	githubTimeout = time.Minute
 	modelTimeout  = 3 * time.Minute // o SDK do Gemini não tem prazo próprio
 
-	usage = "uso: diagnose analyze (-run <id> | -canary) -out <arquivo> | diagnose publish -in <arquivo>"
+	usage = "uso: diagnose analyze (-run <id> | -canary) -out <arquivo> | diagnose publish -in <arquivo> | " +
+		"diagnose redact [-local] [-first <n> | -last <n>]"
 )
 
 // Comment é o que o job analyze entrega ao job publish.
@@ -39,15 +40,17 @@ var errUsage = errors.New(usage)
 
 type command struct {
 	getenv func(string) string
+	in     io.Reader
 	out    io.Writer
 	urls   Endpoints
 }
 
 // Run executa o comando e devolve o código de saída. Sai com 0 quando não há o que publicar por falta
 // de falha, de chave ou de resposta do modelo; o arquivo só é criado quando há comentário. A saída nunca
-// traz evidências nem texto do modelo, porque o log do workflow é público.
-func Run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer, urls Endpoints) int {
-	c := command{getenv: getenv, out: stdout, urls: urls}
+// traz evidências nem texto do modelo, porque o log do workflow é público. A exceção é redact, que roda
+// na máquina local e devolve a entrada já limpa.
+func Run(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer, urls Endpoints) int {
+	c := command{getenv: getenv, in: stdin, out: stdout, urls: urls}
 	err := errUsage
 	if len(args) > 0 {
 		switch args[0] {
@@ -55,6 +58,8 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stdout,
 			err = c.analyze(ctx, args[1:])
 		case "publish":
 			err = c.publish(ctx, args[1:])
+		case "redact":
+			err = c.redact(args[1:])
 		}
 	}
 	switch {
@@ -67,6 +72,34 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, "diagnose:", err)
 		return 1
 	}
+}
+
+// redact limpa a entrada inteira e só depois corta: cortar antes pode deixar um pedaço de segredo.
+func (c command) redact(args []string) error {
+	f := flag.NewFlagSet("redact", flag.ContinueOnError)
+	local := f.Bool("local", false, "remove também IPs privados e caminhos em /home")
+	first := f.Int("first", 0, "mantém só os primeiros n caracteres (0: sem limite)")
+	last := f.Int("last", 0, "mantém só os últimos n caracteres (0: sem limite)")
+	if err := parse(f, args); err != nil {
+		return err
+	}
+	if *first < 0 || *last < 0 || *first > 0 && *last > 0 {
+		return errUsage
+	}
+	data, err := io.ReadAll(c.in)
+	if err != nil {
+		return errors.New("não foi possível ler a entrada")
+	}
+	text := Redact(string(data), *local)
+	// Truncate preserva o fim do primeiro texto e o começo do segundo.
+	switch {
+	case *first > 0:
+		_, text = Truncate("", text, *first)
+	case *last > 0:
+		text, _ = Truncate(text, "", *last)
+	}
+	_, err = io.WriteString(c.out, text)
+	return err
 }
 
 // parse lê as flags e não aceita argumentos soltos.

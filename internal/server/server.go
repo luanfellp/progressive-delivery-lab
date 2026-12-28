@@ -3,6 +3,7 @@ package server
 
 import (
 	"encoding/json"
+	"log"
 	"math/rand/v2"
 	"net/http"
 	"strconv"
@@ -29,6 +30,10 @@ func New(errorRate float64, version string) http.Handler {
 			w.WriteHeader(status)
 			_ = json.NewEncoder(w).Encode(body)
 			requests.WithLabelValues(r.Method, path, strconv.Itoa(status)).Inc()
+			// Só a rota registrada e o status: a URL crua e o corpo não vão para o log.
+			if status >= http.StatusInternalServerError {
+				log.Printf("GET %s respondeu %d", path, status)
+			}
 		})
 	}
 
