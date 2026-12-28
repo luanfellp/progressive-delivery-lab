@@ -49,7 +49,7 @@ revert_fault() {
 }
 
 # Com prazo: um comando preso aqui atrasaria o revert da falha.
-collect() { timeout 180 "$ROOT/scripts/collect-abort.sh"; }
+collect() { timeout -k 10 180 "$ROOT/scripts/collect-abort.sh"; }
 
 wait_new_revision() { # hash_anterior
   local hash

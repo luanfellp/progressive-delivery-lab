@@ -38,10 +38,6 @@ main() {
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   : >"$tmp/notes"
-  local go="$ROOT/.local/go/bin/go"
-  [ -x "$go" ] || go=go
-  (cd "$ROOT" && "$go" build -o "$tmp/diagnose" ./cmd/diagnose)
-
   # O alvo: um Rollout abortado, com a revisão do canary separada da estável.
   local aborted canary stable message
   aborted="$(ro .status.abort)"
@@ -51,9 +47,21 @@ main() {
   [ -n "$canary" ] && [ -n "$stable" ] && [ "$canary" != "$stable" ] || fail "não há revisão canary distinta da estável"
   message="$(ro .status.message)"
 
-  local canary_image canary_release stable_image stable_release stable_rate
+  # Primeiro o log: os pods do canary somem pouco depois do abort.
+  # --tail=-1: com seletor o padrão são 10 linhas. Sem --prefix, que quebraria chaves de várias linhas.
+  # Um canary que não subiu pode não ter log, e isso não impede o diagnóstico.
+  "$K" -n app logs -l "rollouts-pod-template-hash=$canary" --tail=-1 >"$tmp/logs.raw" ||
+    note "logs indisponíveis ou incompletos"
+  [ -s "$tmp/logs.raw" ] || note "nenhuma linha de log dos pods do canary"
+
+  local go="$ROOT/.local/go/bin/go"
+  [ -x "$go" ] || go=go
+  (cd "$ROOT" && "$go" build -o "$tmp/diagnose" ./cmd/diagnose)
+
+  local canary_image canary_release canary_rate stable_image stable_release stable_rate
   canary_image="$(rs "$canary" .image)"
   canary_release="$(rs_env "$canary" RELEASE)"
+  canary_rate="$(rs_env "$canary" ERROR_RATE)"
   stable_image="$(rs "$stable" .image)"
   stable_release="$(rs_env "$stable" RELEASE)"
   stable_rate="$(rs_env "$stable" ERROR_RATE)"
@@ -70,8 +78,8 @@ main() {
     if [ "$current" != "$(release_of "$commit^")" ]; then sha="$commit"; break; fi
   done
   [ -n "$sha" ] || fail "nenhum commit mudou o release"
-  [ "${current%|*}" = "$canary_image|$canary_release" ] ||
-    fail "o release em ${sha:0:7} não bate com a imagem e o RELEASE do canary"
+  [ "$current" = "$canary_image|$canary_release|$canary_rate" ] ||
+    fail "o release em ${sha:0:7} não bate com a imagem, o RELEASE e o ERROR_RATE do canary"
 
   # O release da versão estável, para o diff mostrar tudo o que mudou e não só o último commit.
   local base=""
@@ -93,12 +101,6 @@ main() {
   else
     note "a tag de imagem $stable_tag ou $canary_tag não é um commit conhecido; sem diff de código"
   fi
-
-  # --tail=-1: com seletor o padrão são 10 linhas. Sem --prefix, que quebraria chaves de várias linhas.
-  # Um canary que não subiu pode não ter log, e isso não impede o diagnóstico.
-  "$K" -n app logs -l "rollouts-pod-template-hash=$canary" --tail=-1 >"$tmp/logs.raw" ||
-    note "logs indisponíveis ou incompletos"
-  [ -s "$tmp/logs.raw" ] || note "nenhuma linha de log dos pods do canary"
 
   "$K" -n app get analysisrun -l "rollouts-pod-template-hash=$canary" --sort-by=.metadata.creationTimestamp \
     -o jsonpath='{range .items[*]}{.metadata.name}{" phase="}{.status.phase}{" "}{.status.message}{"\n"}{range .status.metricResults[*]}{"  "}{.name}{" "}{.phase}{" "}{.message}{"\n"}{range .measurements[*]}{"    "}{.phase}{" "}{.value}{" "}{.message}{"\n"}{end}{end}{end}' \

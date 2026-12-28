@@ -78,13 +78,15 @@ case "$*" in
   *"get application api"*syncResult.revision*) printf '%s' "$SYNCED" ;;
   *"get rs -l rollouts-pod-template-hash=novo111"*image*) printf 'ghcr.io/dono/repo:%s' "$CANARY_TAG" ;;
   *"get rs -l rollouts-pod-template-hash=novo111"*RELEASE*) printf '%s' "$CANARY_RELEASE" ;;
-  *"get rs -l rollouts-pod-template-hash=novo111"*ERROR_RATE*) printf '0.5' ;;
+  *"get rs -l rollouts-pod-template-hash=novo111"*ERROR_RATE*) printf '%s' "${CANARY_RATE:-0.5}" ;;
   *"get rs -l rollouts-pod-template-hash=velho222"*image*) printf 'ghcr.io/dono/repo:%s' "$STABLE_TAG" ;;
   *"get rs -l rollouts-pod-template-hash=velho222"*RELEASE*) printf '1' ;;
   *"get rs -l rollouts-pod-template-hash=velho222"*ERROR_RATE*) printf '0' ;;
   *"get analysisrun -l rollouts-pod-template-hash=novo111"*) printf 'api-novo111-2 phase=Failed\n' ;;
   *"get events"*) cat "$FAKE_DIR/events.txt" ;;
   *"logs -l rollouts-pod-template-hash=novo111"*--tail=-1*)
+    # Os pods do canary somem pouco depois do abort: o log vem antes da compilação.
+    [ ! -e "$FAKE_DIR/built" ] || { echo "log pedido depois da compilação" >&2; exit 1; }
     [ -z "${LOGS_FAIL:-}" ] || { echo "erro ao ler logs" >&2; exit 1; }
     cat "$FAKE_DIR/logs.txt" ;;
   *) echo "kubectl falso: chamada inesperada: $*" >&2; exit 1 ;;
@@ -99,6 +101,7 @@ FAKE
 # O coletor compila o diagnose; o go falso entrega o binário pronto (ou um que falha).
 cat > "$tmp/path/go" <<'FAKE'
 #!/usr/bin/env bash
+touch "$FAKE_DIR/built"
 [ "$1 $2" = "build -o" ] && cp "$REDACTOR" "$3"
 FAKE
 printf '#!/bin/sh\nexit 1\n' > "$tmp/redact-quebrado"
@@ -106,7 +109,7 @@ chmod +x bin/kubectl "$tmp/path/gh" "$tmp/path/go" "$tmp/redact-quebrado"
 
 export PATH="$tmp/path:$PATH" FAKE_DIR="$tmp" REDACTOR="$tmp/diagnose-real" TOKEN_FALSO="$token"
 export ABORT=true SYNCED="$synced" CANARY_TAG="$image_b" CANARY_RELEASE=2 STABLE_TAG="$image_a"
-collect() { rm -f "$tmp/gh.args" "$tmp/gh.stdin"; scripts/collect-abort.sh "$@" >"$tmp/out" 2>"$tmp/err"; }
+collect() { rm -f "$tmp/gh.args" "$tmp/gh.stdin" "$tmp/built"; scripts/collect-abort.sh "$@" >"$tmp/out" 2>"$tmp/err"; }
 field() { jq -r ".$1" "$tmp/gh.stdin"; }
 size() { jq ".$1 | length" "$tmp/gh.stdin"; }
 has() { grep -qF -- "$2" <<<"$(field "$1")" || fail "$1 não traz: $2"; }
@@ -141,6 +144,7 @@ REDACTOR="$tmp/redact-quebrado" refused "redact com erro"
 [ ! -s "$tmp/out" ] || fail "redact com erro: algo foi impresso"
 ABORT="" refused "rollout não abortado"
 CANARY_RELEASE=9 refused "release que não bate"
+CANARY_RATE=0 refused "ERROR_RATE que não bate"
 CANARY_TAG="$image_a" refused "imagem que não bate"
 SYNCED="" refused "sem revisão sincronizada"
 
