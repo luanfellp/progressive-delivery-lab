@@ -48,6 +48,12 @@ func (g *gemini) Diagnose(ctx context.Context, r Request) (string, error) {
 	if reason := blocked(resp); reason != "" {
 		return "", fmt.Errorf("%s: %w (%s)", g.Name(), ErrRefused, reason)
 	}
+	// Qualquer outro motivo de parada interrompeu a resposta, mesmo que ela traga texto.
+	switch reason := finishReason(resp); reason {
+	case "", genai.FinishReasonUnspecified, genai.FinishReasonStop, genai.FinishReasonMaxTokens:
+	default:
+		return "", fmt.Errorf("%s: resposta interrompida (%s)", g.Name(), reason)
+	}
 	return answer(g.Name(), resp.Text())
 }
 
@@ -56,13 +62,18 @@ func blocked(resp *genai.GenerateContentResponse) string {
 	if f := resp.PromptFeedback; f != nil && f.BlockReason != "" {
 		return string(f.BlockReason)
 	}
-	if len(resp.Candidates) == 0 {
-		return ""
-	}
-	switch reason := resp.Candidates[0].FinishReason; reason {
+	switch reason := finishReason(resp); reason {
 	case genai.FinishReasonSafety, genai.FinishReasonRecitation, genai.FinishReasonBlocklist,
-		genai.FinishReasonProhibitedContent, genai.FinishReasonSPII, genai.FinishReasonModelArmor:
+		genai.FinishReasonProhibitedContent, genai.FinishReasonSPII, genai.FinishReasonModelArmor,
+		genai.FinishReasonImageSafety, genai.FinishReasonImageProhibitedContent, genai.FinishReasonImageRecitation:
 		return string(reason)
 	}
 	return ""
+}
+
+func finishReason(resp *genai.GenerateContentResponse) genai.FinishReason {
+	if len(resp.Candidates) == 0 {
+		return ""
+	}
+	return resp.Candidates[0].FinishReason
 }

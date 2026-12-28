@@ -96,3 +96,26 @@ func TestGeminiIgnoresEnvironment(t *testing.T) {
 		t.Errorf("caminho %q, chave %q", req.path, req.header.Get("X-Goog-Api-Key"))
 	}
 }
+
+func TestGeminiInterruptedAnswer(t *testing.T) {
+	partial := `[{"text":"começo de resposta"}]`
+	for _, finish := range []string{"STOP", "MAX_TOKENS", "", "FINISH_REASON_UNSPECIFIED"} {
+		url, _, _ := fakeAPI(t, http.StatusOK, geminiAnswer(finish, partial))
+		if text, err := diagnose(t, "gemini", url); err != nil || text != "começo de resposta" {
+			t.Errorf("%q: texto=%q erro=%v", finish, text, err)
+		}
+	}
+	for _, finish := range []string{"OTHER", "LANGUAGE", "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "MOTIVO_NOVO"} {
+		url, _, _ := fakeAPI(t, http.StatusOK, geminiAnswer(finish, partial))
+		text, err := diagnose(t, "gemini", url)
+		if err == nil || text != "" || errors.Is(err, ErrRefused) || errors.Is(err, ErrEmpty) {
+			t.Errorf("%s: texto=%q erro=%v", finish, text, err)
+		}
+	}
+	for _, finish := range []string{"IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION"} {
+		url, _, _ := fakeAPI(t, http.StatusOK, geminiAnswer(finish, partial))
+		if text, err := diagnose(t, "gemini", url); !errors.Is(err, ErrRefused) || text != "" {
+			t.Errorf("%s: texto=%q erro=%v", finish, text, err)
+		}
+	}
+}
