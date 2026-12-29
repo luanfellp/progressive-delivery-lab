@@ -119,13 +119,18 @@ func redactEnv(s string) string {
 	})
 }
 
+// Indicador de bloco YAML, com âncora ou tag antes e comentário depois.
+const blockStart = `(?:[&!]\S*[ \t]+)*[|>][0-9+-]*[ \t]*(?:#[^\r\n]*)?\r?$`
+
 // Chave sensível seguida de um bloco YAML ("|" ou ">"): o valor está nas linhas mais recuadas.
-var blockKey = regexp.MustCompile(`(?i)(?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\w.-]*["']?[ \t]*:[ \t]*[|>][0-9+-]*[ \t]*\r?$`)
+var blockKey = regexp.MustCompile(`(?i)(?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\w.-]*["']?[ \t]*:[ \t]*` + blockStart)
 
 // Em env do Kubernetes o nome sensível vem numa linha e o bloco na seguinte, em "value".
 var (
 	sensitiveName = regexp.MustCompile(envName)
-	blockValue    = regexp.MustCompile(`(?i)\bvalue["']?[ \t]*:[ \t]*[|>][0-9+-]*[ \t]*\r?$`)
+	blockValue    = regexp.MustCompile(`(?i)\bvalue["']?[ \t]*:[ \t]*` + blockStart)
+	// Linhas que não desligam o nome sensível: valores (o antigo e o novo de um diff), comentários e avisos do diff.
+	keepsName = regexp.MustCompile(`(?i)^[ \t+-]*(?:value["']?[ \t]*:|#|\\|\r?$)`)
 )
 
 // indent conta o recuo, incluindo o sinal que um diff põe na frente.
@@ -135,9 +140,10 @@ func redactBlock(s string) string {
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
 	key := -1 // recuo da chave enquanto se está dentro do bloco dela
+	sensitive := false // o último "name" visto é de uma variável sensível
 	for _, line := range lines {
 		if key >= 0 {
-			if strings.Trim(line, " \t\r+-") == "" {
+			if strings.Trim(line, " \t\r+-") == "" || strings.HasPrefix(line, `\`) {
 				continue
 			}
 			if indent(line) > key {
@@ -149,7 +155,12 @@ func redactBlock(s string) string {
 			key = -1
 		}
 		out = append(out, line)
-		envBlock := blockValue.MatchString(line) && len(out) > 1 && sensitiveName.MatchString(out[len(out)-2])
+		envBlock := sensitive && blockValue.MatchString(line)
+		if sensitiveName.MatchString(line) {
+			sensitive = true
+		} else if !keepsName.MatchString(line) {
+			sensitive = false
+		}
 		if envBlock || blockKey.MatchString(line) {
 			key = indent(line)
 		}

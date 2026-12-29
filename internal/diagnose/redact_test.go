@@ -280,7 +280,7 @@ func TestRedactUnclosedKeyStopsAtNextFile(t *testing.T) {
 	}
 }
 
-func TestRedactBlockInEnvValueAndTimestampedLog(t *testing.T) {
+func TestRedactBlockInEnvValue(t *testing.T) {
 	for _, in := range []string{
 		"  - name: DB_PASSWORD\n    value: |\n      segredo-um-123\n      segredo-dois-456\n  image: nginx\n",
 		"+- name: API_TOKEN\n+  value: >-\n+    segredo-um-123\n+  image: nginx\n",
@@ -292,5 +292,30 @@ func TestRedactBlockInEnvValueAndTimestampedLog(t *testing.T) {
 		if !strings.Contains(got, "nginx") {
 			t.Errorf("apagou o que vem depois: %q", got)
 		}
+	}
+}
+
+func TestRedactBlockInDiffAndWithIndicators(t *testing.T) {
+	for _, in := range []string{
+		"   - name: DB_PASSWORD\n-    value: |\n-      segredo-um\n+    value: |\n+      segredo-dois\n   image: nginx\n",
+		"   - name: DB_PASSWORD\n-    value: x\n+    value: |\n+      segredo-um\n   image: nginx\n",
+		"- name: API_TOKEN\n  # comentário\n  value: |\n    segredo-um\nimage: nginx\n",
+		"   token: |\n-    segredo-um\n\\ No newline at end of file\n+    segredo-dois\n   image: nginx\n",
+		"password: | # c\n    segredo-um\nimage: nginx\n",
+		"password: !!str |\n    segredo-um\nimage: nginx\n",
+		"password: &a >-\n    segredo-um\nimage: nginx\n",
+	} {
+		got := Redact(in, false)
+		if strings.Contains(got, "segredo-") {
+			t.Errorf("vazou: %q", got)
+		}
+		if !strings.Contains(got, "nginx") {
+			t.Errorf("apagou o que vem depois: %q", got)
+		}
+	}
+	// Outra variável encerra o efeito do nome sensível.
+	in := "- name: API_TOKEN\n  value: x\n- name: SCRIPT\n  value: |\n    echo util\n"
+	if got := Redact(in, false); !strings.Contains(got, "echo util") {
+		t.Errorf("apagou bloco de variável comum: %q", got)
 	}
 }
