@@ -4,7 +4,7 @@ kind: Component
 images:
   - name: lab-api
     newName: ghcr.io/luanfellp/progressive-delivery-lab
-    newTag: "60c84981fe7937efcbcc85f6fef6eb57b6f0399c"
+    newTag: "6a6b2b20d2bb4e4506eee07bd9c552b9f7599dad"
 patches:
   - target: { kind: Rollout, name: api }
     patch: |-
