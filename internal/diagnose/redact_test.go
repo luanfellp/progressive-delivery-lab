@@ -279,3 +279,18 @@ func TestRedactUnclosedKeyStopsAtNextFile(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestRedactBlockInEnvValueAndTimestampedLog(t *testing.T) {
+	for _, in := range []string{
+		"  - name: DB_PASSWORD\n    value: |\n      segredo-um-123\n      segredo-dois-456\n  image: nginx\n",
+		"+- name: API_TOKEN\n+  value: >-\n+    segredo-um-123\n+  image: nginx\n",
+	} {
+		got := Redact(in, false)
+		if strings.Contains(got, "segredo-") {
+			t.Errorf("vazou: %q", got)
+		}
+		if !strings.Contains(got, "nginx") {
+			t.Errorf("apagou o que vem depois: %q", got)
+		}
+	}
+}

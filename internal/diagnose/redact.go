@@ -33,8 +33,9 @@ var rules = []func(string) string{
 	rule{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}`), removed}.apply,
 	rule{regexp.MustCompile(`AIza[A-Za-z0-9_-]{35,}|ya29\.[A-Za-z0-9_-]{16,}|A[KS]IA[A-Z0-9]{16,}`), removed}.apply,
 	rule{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), removed}.apply,
-	redactEnv,
+	// Antes de redactEnv, que trocaria o "|" e esconderia o começo do bloco.
 	redactBlock,
+	redactEnv,
 	// Em JSON formatado o valor pode vir na linha seguinte à chave.
 	rule{regexp.MustCompile(`(?i)((?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\\"']*[ \t]*:[ \t]*\r?\n[ \t+-]*")(?:\\.|[^"\\\r\n])+"`), "${1}" + removed + `"`}.apply,
 	redactAssignments,
@@ -121,6 +122,12 @@ func redactEnv(s string) string {
 // Chave sensível seguida de um bloco YAML ("|" ou ">"): o valor está nas linhas mais recuadas.
 var blockKey = regexp.MustCompile(`(?i)(?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\w.-]*["']?[ \t]*:[ \t]*[|>][0-9+-]*[ \t]*\r?$`)
 
+// Em env do Kubernetes o nome sensível vem numa linha e o bloco na seguinte, em "value".
+var (
+	sensitiveName = regexp.MustCompile(envName)
+	blockValue    = regexp.MustCompile(`(?i)\bvalue["']?[ \t]*:[ \t]*[|>][0-9+-]*[ \t]*\r?$`)
+)
+
 // indent conta o recuo, incluindo o sinal que um diff põe na frente.
 func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t+-")) }
 
@@ -142,7 +149,8 @@ func redactBlock(s string) string {
 			key = -1
 		}
 		out = append(out, line)
-		if blockKey.MatchString(line) {
+		envBlock := blockValue.MatchString(line) && len(out) > 1 && sensitiveName.MatchString(out[len(out)-2])
+		if envBlock || blockKey.MatchString(line) {
 			key = indent(line)
 		}
 	}
