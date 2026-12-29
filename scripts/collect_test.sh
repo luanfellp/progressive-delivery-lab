@@ -134,6 +134,8 @@ has logs "respondeu 500"
 grep -q inicio-antigo-do-log <<<"$(field logs)" && fail "o corte do log deve manter o fim"
 has diff '+            value: "0.5"'
 has diff MUDANCA-DO-CODIGO
+has context "ERROR_RATE 0.5"
+grep -q "diff foi cortado" <<<"$(field context)" && fail "aviso de corte sem corte"
 [[ $(field diff) == *CODIGO-NOVO*DOCUMENTO-MUDOU* ]] || fail "o diff deve pôr o código antes dos documentos"
 [ "$(field diff | grep -m1 '^diff --git')" = "diff --git a/$file b/$file" ] || fail "o diff do release vem primeiro"
 cp "$tmp/gh.stdin" "$tmp/sent.json"
@@ -164,4 +166,9 @@ SYNCED="$injected" CANARY_TAG="$image_a" collect || fail "mesma imagem: $(cat "$
 has diff '+            value: "0.5"'
 grep -q MUDANCA-DO-CODIGO <<<"$(field diff)" && fail "mesma imagem: diff de código inesperado"
 has context "a imagem não mudou"
+git -C "$tmp/work" checkout -q main; seq 1 3000 > "$tmp/work/grande.go"; git -C "$tmp/work" add grande.go; git -C "$tmp/work" commit -qm "código três"
+image_c="$(git -C "$tmp/work" rev-parse HEAD)"
+git -C "$tmp/work" checkout -q demo; release "$image_c" 3 0.5 "publica três"; git push -q origin demo
+SYNCED="$(git rev-parse HEAD)" CANARY_TAG="$image_c" CANARY_RELEASE=3 collect || fail "diff grande: $(cat "$tmp/err")"
+has context "diff foi cortado"
 echo "collect: ok"

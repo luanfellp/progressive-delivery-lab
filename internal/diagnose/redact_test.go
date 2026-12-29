@@ -253,3 +253,29 @@ func TestRedactEnvPairKeepsReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactValuesOnFollowingLines(t *testing.T) {
+	for _, in := range []string{
+		"  password: |\n    segredo-um-123\n    segredo-dois-456\n  image: nginx\n",
+		"+  token: >-\n+    segredo-um-123\n+\n+    segredo-dois-456\n+  image: nginx\n",
+		"{\"token\":\n  \"segredo-um-123\",\n \"image\": \"nginx\"}\n",
+	} {
+		got := Redact(in, false)
+		if strings.Contains(got, "segredo-") {
+			t.Errorf("vazou: %q", got)
+		}
+		if !strings.Contains(got, "nginx") {
+			t.Errorf("apagou o que vem depois: %q", got)
+		}
+	}
+}
+
+func TestRedactUnclosedKeyStopsAtNextFile(t *testing.T) {
+	in := "+-----BEGIN PRIVATE " + "KEY-----\n+abc\ndiff --git a/x.go b/x.go\n+codigo"
+
+	got := Redact(in, false)
+
+	if strings.Contains(got, "abc") || !strings.Contains(got, "diff --git a/x.go b/x.go\n+codigo") {
+		t.Fatalf("got %q", got)
+	}
+}

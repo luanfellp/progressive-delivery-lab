@@ -19,8 +19,8 @@ func (r rule) apply(s string) string { return r.re.ReplaceAllString(s, r.repl) }
 
 // A ordem importa: blocos e URLs antes dos padrões que só reconheceriam um pedaço deles.
 var rules = []func(string) string{
-	// Sem a linha de fim, a chave privada é apagada até o final do texto.
-	rule{regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----|\z)`), removed}.apply,
+	// Sem a linha de fim, a chave privada é apagada até o próximo arquivo do diff ou o final do texto.
+	rule{regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY[A-Z ]*-----|(\ndiff --git )|\z)`), removed + "${1}"}.apply,
 	// Bloco PEM em base64 ("-----BEGIN"), inclusive quebrado em várias linhas.
 	rule{regexp.MustCompile(`LS0tLS1CRUdJTi[A-Za-z0-9+/=]+(?:\r?\n[ \t+-]*[A-Za-z0-9+/=]{20,})*`), removed}.apply,
 	// Usuário e senha em URL.
@@ -34,6 +34,9 @@ var rules = []func(string) string{
 	rule{regexp.MustCompile(`AIza[A-Za-z0-9_-]{35,}|ya29\.[A-Za-z0-9_-]{16,}|A[KS]IA[A-Z0-9]{16,}`), removed}.apply,
 	rule{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), removed}.apply,
 	redactEnv,
+	redactBlock,
+	// Em JSON formatado o valor pode vir na linha seguinte à chave.
+	rule{regexp.MustCompile(`(?i)((?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\\"']*[ \t]*:[ \t]*\r?\n[ \t+-]*")(?:\\.|[^"\\\r\n])+"`), "${1}" + removed + `"`}.apply,
 	redactAssignments,
 	// O domínio de topo só tem letras, para não apagar versões como modulo@v1.2.3.
 	rule{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`), removed}.apply,
@@ -113,6 +116,37 @@ func redactEnv(s string) string {
 			return key + open + removed + value[len(open)+len(body):]
 		})
 	})
+}
+
+// Chave sensível seguida de um bloco YAML ("|" ou ">"): o valor está nas linhas mais recuadas.
+var blockKey = regexp.MustCompile(`(?i)(?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\w.-]*["']?[ \t]*:[ \t]*[|>][0-9+-]*[ \t]*\r?$`)
+
+// indent conta o recuo, incluindo o sinal que um diff põe na frente.
+func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t+-")) }
+
+func redactBlock(s string) string {
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	key := -1 // recuo da chave enquanto se está dentro do bloco dela
+	for _, line := range lines {
+		if key >= 0 {
+			if strings.Trim(line, " \t\r+-") == "" {
+				continue
+			}
+			if indent(line) > key {
+				if len(out) > 0 && !strings.HasSuffix(out[len(out)-1], removed) {
+					out = append(out, strings.Repeat(" ", key+2)+removed)
+				}
+				continue
+			}
+			key = -1
+		}
+		out = append(out, line)
+		if blockKey.MatchString(line) {
+			key = indent(line)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // redactAssignments mantém o nome da chave e troca só o valor.

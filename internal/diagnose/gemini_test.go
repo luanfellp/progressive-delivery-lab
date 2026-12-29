@@ -28,6 +28,9 @@ func TestGeminiSuccess(t *testing.T) {
 		t.Errorf("X-Goog-Api-Key %q", v)
 	}
 	config, _ := got.body["generationConfig"].(map[string]any)
+	if thinking, _ := config["thinkingConfig"].(map[string]any); thinking["thinkingLevel"] != "LOW" {
+		t.Errorf("thinkingConfig = %v", config["thinkingConfig"])
+	}
 	if config["maxOutputTokens"] != float64(4000) {
 		t.Errorf("generationConfig %v", config)
 	}

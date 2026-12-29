@@ -41,6 +41,8 @@ func (g *gemini) Diagnose(ctx context.Context, r Request) (string, error) {
 	resp, err := g.client.Models.GenerateContent(ctx, geminiModel, genai.Text(r.User), &genai.GenerateContentConfig{
 		SystemInstruction: genai.NewContentFromText(r.System, genai.RoleUser),
 		MaxOutputTokens:   maxOutputTokens,
+		// Raciocínio baixo: ele sai do mesmo limite da resposta.
+		ThinkingConfig: &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevelLow},
 	})
 	if err != nil {
 		return "", callError(ctx, g.Name(), g.key, err)

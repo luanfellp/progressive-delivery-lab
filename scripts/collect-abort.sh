@@ -109,11 +109,16 @@ main() {
     -o jsonpath='{range .items[*]}{.lastTimestamp}{" "}{.type}{" "}{.reason}{" "}{.involvedObject.kind}{"/"}{.involvedObject.name}{": "}{.message}{"\n"}{end}' \
     >"$tmp/events.raw" || note "eventos indisponíveis"
 
+  # Quem lê precisa saber que não viu o diff inteiro.
+  redact -diff <"$tmp/diff.raw" >"$tmp/diff.all"
+  redact -first 12000 <"$tmp/diff.all" >"$tmp/diff"
+  cmp -s "$tmp/diff" "$tmp/diff.all" || note "o diff foi cortado em 12000 caracteres"
+
   {
     echo "Canary abortado no Rollout app/api."
     echo "Commit do demo: $sha"
-    echo "Canary: hash $canary, imagem $canary_image, RELEASE $canary_release"
-    echo "Estável: hash $stable, imagem $stable_image, RELEASE $stable_release"
+    echo "Canary: hash $canary, imagem $canary_image, RELEASE $canary_release, ERROR_RATE $canary_rate"
+    echo "Estável: hash $stable, imagem $stable_image, RELEASE $stable_release, ERROR_RATE $stable_rate"
     cat "$tmp/notes"
     echo "Mensagem do Rollout: $message"
     echo "AnalysisRun:"
@@ -126,7 +131,6 @@ main() {
   printf '\nEventos do namespace app (do mais antigo ao mais novo):\n' >>"$tmp/context"
   redact -last 3400 <"$tmp/events.raw" >>"$tmp/context"
   redact -last 18000 <"$tmp/logs.raw" >"$tmp/logs"
-  redact -diff -first 12000 <"$tmp/diff.raw" >"$tmp/diff"
 
   jq -n --arg sha "$sha" --rawfile context "$tmp/context" --rawfile logs "$tmp/logs" --rawfile diff "$tmp/diff" \
     '{sha: $sha, context: $context, logs: $logs, diff: $diff}' >"$tmp/payload"

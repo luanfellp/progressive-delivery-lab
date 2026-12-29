@@ -21,7 +21,7 @@ const (
 	modelTimeout  = 3 * time.Minute // o SDK do Gemini não tem prazo próprio
 
 	usage = "uso: diagnose analyze (-run <id> | -canary) -out <arquivo> | diagnose publish -in <arquivo> | " +
-		"diagnose redact [-local] [-first <n> | -last <n>]"
+		"diagnose redact [-local] [-diff] [-first <n> | -last <n>]"
 )
 
 // Comment é o que o job analyze entrega ao job publish.
