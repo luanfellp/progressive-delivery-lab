@@ -139,7 +139,7 @@ func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \
 func redactBlock(s string) string {
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
-	key := -1 // recuo da chave enquanto se está dentro do bloco dela
+	key := -1          // recuo da chave enquanto se está dentro do bloco dela
 	sensitive := false // o último "name" visto é de uma variável sensível
 	for _, line := range lines {
 		if key >= 0 {
