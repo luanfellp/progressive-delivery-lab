@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teste de ponta a ponta pelo Git: commits no branch demo, lidos pelo Argo CD.
 # uso: e2e.sh [bom] [ruim] [sync]      (sem argumentos, roda os três)
+# Com DIAGNOSE=1, o caso ruim envia as evidências do abort ao workflow diagnose antes do revert.
 # Exige o ambiente no ar (up.sh, platform.sh, argocd/root.yaml) e permissão de push no demo.
 source "$(dirname "$0")/lib.sh"
 K="$ROOT/bin/kubectl"
@@ -46,6 +47,9 @@ revert_fault() {
   push
   FAULT_SHA=""
 }
+
+# Com prazo: um comando preso aqui atrasaria o revert da falha.
+collect() { timeout -k 10 180 "$ROOT/scripts/collect-abort.sh"; }
 
 wait_new_revision() { # hash_anterior
   local hash
@@ -94,6 +98,10 @@ deploy_bad() {
   [ "$(weights)" = "100 0" ] || fail "o tráfego não voltou: $(weights)"
   [ "$(ro .status.stableRS)" = "$stable" ] || fail "a versão estável mudou"
   log "OK: versão ruim abortada, tráfego na estável"
+
+  if [ "${DIAGNOSE:-}" = 1 ]; then
+    collect || log "aviso: a coleta falhou; segue com o revert"
+  fi
 
   revert_fault
   wait_phase Healthy

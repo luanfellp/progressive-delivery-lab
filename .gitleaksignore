@@ -1,0 +1,4 @@
+# Chaves privadas falsas, escritas nos testes da limpeza de segredos.
+c963bafeb3b460c6f261c2aba74cde46aab16071:internal/diagnose/redact_test.go:private-key:40
+d8beeb96bbf628dff599246234fb907578cf4fe5:internal/diagnose/github_test.go:private-key:278
+d8beeb96bbf628dff599246234fb907578cf4fe5:internal/diagnose/github_test.go:private-key:242

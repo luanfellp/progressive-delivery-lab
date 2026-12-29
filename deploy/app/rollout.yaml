@@ -32,6 +32,8 @@ spec:
     canary:
       stableService: api-stable
       canaryService: api-canary
+      # Depois de um abort os pods do canary ficam de pé o bastante para a coleta dos logs (padrão: 30 s).
+      abortScaleDownDelaySeconds: 180
       trafficRouting:
         plugins:
           argoproj-labs/gatewayAPI:

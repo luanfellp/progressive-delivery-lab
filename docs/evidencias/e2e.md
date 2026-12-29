@@ -1,40 +1,39 @@
 # Canary pelo Git (scripts/e2e.sh)
 
-Saída de 24/12/2026, com o Argo CD lendo o GitHub. Pesos na ordem `estável canary`.
+Saída de 24/12/2026, a partir de um clone novo do repositório, com o Argo CD lendo o GitHub e a imagem
+publicada pelo CI. Pesos na ordem `estável canary`.
 
 ## Versão boa e versão ruim (50% de erro injetado)
 
 ```text
-13:32:30 == bom
-13:32:33 enviado ao demo: 60b50ef chore(demo): entrega uma versão boa
-13:32:38 Paused passo=1 pesos=80 20
-13:34:07 Paused passo=4 pesos=50 50
-13:35:35 Healthy passo=6 pesos=0 100
-13:35:35 OK: versão boa promovida a 100%
-13:35:35 == ruim
-13:35:38 enviado ao demo: 17ad8a4 chore(demo): injeta 50% de erro
-13:35:44 Paused passo=1 pesos=80 20
-13:37:12 Degraded passo=0 pesos=100 0
-13:37:12 OK: versão ruim abortada, tráfego na estável
-13:37:15 enviado ao demo: e036fe4 revert(demo): remove a taxa de erro injetada
-13:37:15 Degraded passo=0 pesos=100 0
-13:37:21 Healthy passo=6 pesos=100 0
-13:37:21 OK: git revert devolve o rollout ao estado saudável
+14:08:18 == bom
+14:08:21 enviado ao demo: 0dd0bd2 chore(demo): entrega uma versão boa
+14:08:27 Paused passo=1 pesos=80 20
+14:10:00 Paused passo=4 pesos=50 50
+14:11:29 Healthy passo=6 pesos=100 0
+14:11:29 OK: versão boa promovida a 100%
+14:11:29 == ruim
+14:11:32 enviado ao demo: ae4ea97 chore(demo): injeta 50% de erro
+14:11:38 Paused passo=1 pesos=80 20
+14:13:06 Degraded passo=0 pesos=100 0
+14:13:07 OK: versão ruim abortada, tráfego na estável
+14:13:10 enviado ao demo: 8173fc9 revert(demo): remove a taxa de erro injetada
+14:13:10 Degraded passo=0 pesos=100 0
+14:13:15 Healthy passo=6 pesos=100 0
+14:13:15 OK: git revert devolve o rollout ao estado saudável
 ```
 
 ## Sync e segundo commit no meio do canary
 
 ```text
-13:37:24 == sync
-13:37:27 enviado ao demo: e6221b5 chore(demo): entrega a primeira de duas versões
-13:37:53 OK: sync manual manteve os pesos em 80/20
-13:37:56 enviado ao demo: 2604fb6 chore(demo): entrega a segunda versão no meio do canary
-13:38:01 OK: a revisão nova recomeçou em 20%
-13:38:01 Paused passo=1 pesos=80 20
-13:39:30 Paused passo=4 pesos=50 50
-13:40:59 Healthy passo=6 pesos=100 0
+14:13:17 == sync
+14:13:21 enviado ao demo: dae76a2 chore(demo): entrega a primeira de duas versões
+14:13:30 OK: sync manual concluído com os pesos em 80/20
+14:14:57 enviado ao demo: 86eec41 chore(demo): entrega a segunda versão no meio do canary
+14:15:02 OK: a revisão nova recomeçou em 20%
+14:15:02 Paused passo=1 pesos=80 20
+14:16:31 Paused passo=4 pesos=50 50
+14:17:59 Healthy passo=6 pesos=100 0
 ```
 
-Na linha `Healthy passo=6 pesos=0 100` o rollout acabou de concluir e a rota ainda não tinha voltado
-para o serviço estável. Ao fim destas execuções a Application ficou `OutOfSync`
-(ver [problemas](../PROBLEMAS.md)).
+Ao fim das execuções a Application `api` estava `Synced` e `Healthy`.

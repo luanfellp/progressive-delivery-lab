@@ -21,6 +21,7 @@ jobs:
       - run: test -z "$(gofmt -l cmd internal)"
       - run: go vet ./...
       - run: go test ./...
+      - run: scripts/collect_test.sh # compila o diagnose, por isso fica no job com Go
 
   sast:
     runs-on: ubuntu-latest
