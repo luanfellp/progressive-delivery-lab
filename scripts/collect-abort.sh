@@ -126,7 +126,7 @@ main() {
   printf '\nEventos do namespace app (do mais antigo ao mais novo):\n' >>"$tmp/context"
   redact -last 3400 <"$tmp/events.raw" >>"$tmp/context"
   redact -last 18000 <"$tmp/logs.raw" >"$tmp/logs"
-  redact -first 12000 <"$tmp/diff.raw" >"$tmp/diff"
+  redact -diff -first 12000 <"$tmp/diff.raw" >"$tmp/diff"
 
   jq -n --arg sha "$sha" --rawfile context "$tmp/context" --rawfile logs "$tmp/logs" --rawfile diff "$tmp/diff" \
     '{sha: $sha, context: $context, logs: $logs, diff: $diff}' >"$tmp/payload"

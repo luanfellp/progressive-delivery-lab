@@ -91,3 +91,31 @@ func TestBuildRequestRedactsBeforeCutting(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildRequestKeepsCodeAheadOfDocs(t *testing.T) {
+	chunk := func(path, body string) string {
+		return "diff --git a/" + path + " b/" + path + "\n" + body + "\n"
+	}
+	big := strings.Repeat("+texto longo\n", 5000)
+	diff := chunk("docs/a.md", big) + chunk("go.sum", big) + chunk("internal/server/server.go", "+DEFEITO")
+
+	req := BuildRequest(Evidence{Kind: "canary", Logs: strings.Repeat("x", 40000), Diff: diff})
+
+	if !strings.Contains(req.User, "+DEFEITO") {
+		t.Fatal("o diff do código foi cortado pelos documentos")
+	}
+}
+
+func TestCodeFirstKeepsOrderWithinGroups(t *testing.T) {
+	in := "diff --git a/README.md b/README.md\n+r\ndiff --git a/deploy/k.yaml b/deploy/k.yaml\n+k\n" +
+		"diff --git a/internal/a.go b/internal/a.go\n+a"
+	want := "diff --git a/deploy/k.yaml b/deploy/k.yaml\n+k\ndiff --git a/internal/a.go b/internal/a.go\n+a\n" +
+		"diff --git a/README.md b/README.md\n+r\n"
+
+	if got := CodeFirst(in); got != want {
+		t.Fatalf("got %q", got)
+	}
+	if got := CodeFirst("sem cabeçalho"); got != "sem cabeçalho" {
+		t.Fatalf("texto sem diff mudou: %q", got)
+	}
+}

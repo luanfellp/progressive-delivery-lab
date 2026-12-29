@@ -35,12 +35,32 @@ var escapeDelimiters = strings.NewReplacer("<<<", "‹‹‹", ">>>", "›››
 // clean limpa os segredos antes de qualquer corte.
 func clean(s string) string { return escapeDelimiters.Replace(Redact(s, false)) }
 
+// CodeFirst leva documentos e go.sum para o fim do diff: num corte, o que se perde é o menos útil.
+// A ordem dentro de cada grupo não muda.
+func CodeFirst(diff string) string {
+	const header = "diff --git "
+	if !strings.HasPrefix(diff, header) {
+		return diff
+	}
+	var code, rest strings.Builder
+	for _, file := range strings.Split(strings.TrimSuffix(diff[len(header):], "\n"), "\n"+header) {
+		line, _, _ := strings.Cut(file, "\n")
+		_, path, _ := strings.Cut(line, " b/")
+		group := &code
+		if strings.HasPrefix(path, "docs/") || strings.HasSuffix(path, ".md") || path == "go.sum" {
+			group = &rest
+		}
+		group.WriteString(header + file + "\n")
+	}
+	return code.String() + rest.String()
+}
+
 // BuildRequest limpa e corta as evidências e as marca como dados.
 func BuildRequest(ev Evidence) Request {
 	header := fmt.Sprintf("Tipo de falha: %s\nCommit: %s\nPull request: %d\n", ev.Kind, ev.SHA, ev.PR)
 	// Sem log, Truncate preserva o começo do segundo texto.
 	_, context := Truncate("", clean(header+ev.Context), maxContext)
-	logs, diff := Truncate(clean(ev.Logs), clean(ev.Diff), maxEvidence-utf8.RuneCountInString(context))
+	logs, diff := Truncate(clean(ev.Logs), CodeFirst(clean(ev.Diff)), maxEvidence-utf8.RuneCountInString(context))
 
 	var user strings.Builder
 	for _, b := range [][2]string{{"CONTEXTO", context}, {"LOGS", logs}, {"DIFF", diff}} {

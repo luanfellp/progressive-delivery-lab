@@ -77,6 +77,7 @@ func Run(ctx context.Context, args []string, getenv func(string) string, stdin i
 // redact limpa a entrada inteira e só depois corta: cortar antes pode deixar um pedaço de segredo.
 func (c command) redact(args []string) error {
 	f := flag.NewFlagSet("redact", flag.ContinueOnError)
+	diff := f.Bool("diff", false, "põe o código antes de documentos e go.sum")
 	local := f.Bool("local", false, "remove também IPs privados e caminhos em /home")
 	first := f.Int("first", 0, "mantém só os primeiros n caracteres (0: sem limite)")
 	last := f.Int("last", 0, "mantém só os últimos n caracteres (0: sem limite)")
@@ -91,6 +92,9 @@ func (c command) redact(args []string) error {
 		return errors.New("não foi possível ler a entrada")
 	}
 	text := Redact(string(data), *local)
+	if *diff {
+		text = CodeFirst(text)
+	}
 	// Truncate preserva o fim do primeiro texto e o começo do segundo.
 	switch {
 	case *first > 0:

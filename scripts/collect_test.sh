@@ -33,6 +33,7 @@ git checkout -q -b demo
 release "$image_a" 1 0 "publica um"
 git checkout -q main
 echo 'MUDANCA-DO-CODIGO de 10.9.8.7' >> app.txt
+mkdir -p docs; echo 'DOCUMENTO-MUDOU' > docs/nota.md; echo 'CODIGO-NOVO' > zz.go; git add docs zz.go
 git commit -qam "código dois"
 image_b="$(git rev-parse HEAD)"
 git checkout -q demo
@@ -133,6 +134,7 @@ has logs "respondeu 500"
 grep -q inicio-antigo-do-log <<<"$(field logs)" && fail "o corte do log deve manter o fim"
 has diff '+            value: "0.5"'
 has diff MUDANCA-DO-CODIGO
+[[ $(field diff) == *CODIGO-NOVO*DOCUMENTO-MUDOU* ]] || fail "o diff deve pôr o código antes dos documentos"
 [ "$(field diff | grep -m1 '^diff --git')" = "diff --git a/$file b/$file" ] || fail "o diff do release vem primeiro"
 cp "$tmp/gh.stdin" "$tmp/sent.json"
 
