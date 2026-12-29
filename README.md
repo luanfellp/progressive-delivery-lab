@@ -24,6 +24,42 @@ Argo CD (lê o Git) ─> Rollout <─ Argo Rollouts ─ consulta ─ Prometheus 
 A análise aprova um passo só com **pelo menos 100 chamadas ao canary** em 60 s e **menos de 5% de 5xx**.
 Sem dados, reprova.
 
+## Diagnóstico por IA
+
+Quando o CI falha, ou quando um canary é abortado, o workflow `diagnose` pede a um modelo a causa
+provável e a publica como comentário no commit ou no Pull Request. O modelo não recebe ferramentas nem
+altera nada.
+
+> **Situação:** o código está publicado e coberto por testes com APIs falsas. **Ainda não foi executado
+> com um modelo de verdade**, então não há comentário real nem medida de acerto.
+
+```text
+CI falhou ──────────────> analyze (lê o run; tem as chaves) ──> publish (comenta; sem chaves)
+canary abortado ─> scripts/collect-abort.sh, na máquina local ─┘
+```
+
+Para ligar, cadastre a chave do provedor nos secrets do repositório (o comando pede o valor):
+
+```bash
+gh secret set ANTHROPIC_API_KEY   # Claude, o padrão
+gh secret set GEMINI_API_KEY      # Gemini
+gh variable set DIAGNOSE_PROVIDER --body gemini   # só para usar o Gemini
+```
+
+Sem a chave do provedor escolhido, o workflow termina com um aviso e não comenta.
+
+- **Canary:** `DIAGNOSE=1 scripts/e2e.sh ruim`, ou `scripts/collect-abort.sh` enquanto os pods do canary
+  existem (180 s depois do abort). Com `--dry-run`, mostra o que seria enviado sem enviar.
+- **O que é enviado:** contexto da falha, logs e diff, limpos de segredos e cortados em 40.000
+  caracteres. Vão para a Anthropic ou para o Google, conforme o provedor, e no caso do canary ficam
+  também nas entradas do run, que é público. A limpeza é por padrões conhecidos e não garante remover
+  todo segredo.
+- **Gemini gratuito:** pelos termos do Google, o conteúdo enviado pode ser usado para melhorar os
+  produtos deles. Não use com código privado.
+- **Custo:** estimativa de menos de US$ 0,01 por diagnóstico com o `claude-haiku-5-5`, pelo preço de
+  tabela e pelos limites de entrada e saída. Ainda não medido.
+- **Não diagnosticado:** falha do CodeQL (sai só um aviso fixo, sem modelo) e PR vindo de fork.
+
 ## Reproduzir
 
 Requisitos: Linux amd64, Docker, Terraform 1.9 ou mais novo, `git`, `curl`, `python3` e cerca de 3 GB
