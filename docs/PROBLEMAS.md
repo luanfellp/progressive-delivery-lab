@@ -83,3 +83,24 @@ Nenhuma foi observada em execução; todas foram reproduzidas ou demonstradas po
 - O teste de ponta a ponta revertia o último commit do `demo`, que podia ser o do CI, e deixava a falha
   injetada (`e2e_test.sh`).
 - A checagem de porta exposta considerava seguro um erro do `docker port` (`guard_test.sh`).
+
+## Trivy não avalia o pod do `Rollout`
+
+- **Sintoma:** com `readOnlyRootFilesystem: false` no `Rollout`, a checagem passa; a mesma mudança num
+  `Deployment` reprova.
+- **Causa:** o Trivy não aplica as regras de pod a esse recurso personalizado.
+- **Situação:** aberto. O pod da API não é coberto por essa checagem.
+
+## gitleaks reprova chaves falsas de teste
+
+- **Sintoma:** o `validate` acusa chaves privadas nos testes da limpeza de segredos.
+- **Causa:** as chaves são falsas, mas têm o formato verdadeiro, e a busca percorre o histórico.
+- **Correção:** `.gitleaksignore` com as três ocorrências. Elas citam o commit, então o histórico não
+  pode ser reescrito sem atualizar o arquivo.
+
+## Documentos ocupavam o espaço do código no pedido ao modelo
+
+- **Sintoma:** num diff grande, ordenado por caminho, `docs/` e `go.sum` vinham antes de `internal/` e o
+  corte descartava o código. Encontrado em revisão, antes de qualquer execução.
+- **Correção:** documentos e `go.sum` vão para o fim do diff, e o contexto do canary avisa quando há
+  corte.

@@ -33,8 +33,9 @@ var rules = []func(string) string{
 	rule{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-(?:ant|proj)-[A-Za-z0-9_-]{16,}`), removed}.apply,
 	rule{regexp.MustCompile(`AIza[A-Za-z0-9_-]{35,}|ya29\.[A-Za-z0-9_-]{16,}|A[KS]IA[A-Z0-9]{16,}`), removed}.apply,
 	rule{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), removed}.apply,
-	redactEnv,
+	// Antes de redactEnv, que trocaria o "|" e esconderia o começo do bloco.
 	redactBlock,
+	redactEnv,
 	// Em JSON formatado o valor pode vir na linha seguinte à chave.
 	rule{regexp.MustCompile(`(?i)((?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\\"']*[ \t]*:[ \t]*\r?\n[ \t+-]*")(?:\\.|[^"\\\r\n])+"`), "${1}" + removed + `"`}.apply,
 	redactAssignments,
@@ -118,8 +119,19 @@ func redactEnv(s string) string {
 	})
 }
 
+// Indicador de bloco YAML, com âncora ou tag antes e comentário depois.
+const blockStart = `(?:[&!]\S*[ \t]+)*[|>][0-9+-]*[ \t]*(?:#[^\r\n]*)?\r?$`
+
 // Chave sensível seguida de um bloco YAML ("|" ou ">"): o valor está nas linhas mais recuadas.
-var blockKey = regexp.MustCompile(`(?i)(?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\w.-]*["']?[ \t]*:[ \t]*[|>][0-9+-]*[ \t]*\r?$`)
+var blockKey = regexp.MustCompile(`(?i)(?:password|passwd|secret|private[_-]?key|token|api[_-]?key|access[_-]?key)[\w.-]*["']?[ \t]*:[ \t]*` + blockStart)
+
+// Em env do Kubernetes o nome sensível vem numa linha e o bloco na seguinte, em "value".
+var (
+	sensitiveName = regexp.MustCompile(envName)
+	blockValue    = regexp.MustCompile(`(?i)\bvalue["']?[ \t]*:[ \t]*` + blockStart)
+	// Linhas que não desligam o nome sensível: valores (o antigo e o novo de um diff), comentários e avisos do diff.
+	keepsName = regexp.MustCompile(`(?i)^[ \t+-]*(?:value["']?[ \t]*:|#|\\|\r?$)`)
+)
 
 // indent conta o recuo, incluindo o sinal que um diff põe na frente.
 func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t+-")) }
@@ -127,10 +139,11 @@ func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \
 func redactBlock(s string) string {
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
-	key := -1 // recuo da chave enquanto se está dentro do bloco dela
+	key := -1          // recuo da chave enquanto se está dentro do bloco dela
+	sensitive := false // o último "name" visto é de uma variável sensível
 	for _, line := range lines {
 		if key >= 0 {
-			if strings.Trim(line, " \t\r+-") == "" {
+			if strings.Trim(line, " \t\r+-") == "" || strings.HasPrefix(line, `\`) {
 				continue
 			}
 			if indent(line) > key {
@@ -142,7 +155,13 @@ func redactBlock(s string) string {
 			key = -1
 		}
 		out = append(out, line)
-		if blockKey.MatchString(line) {
+		envBlock := sensitive && blockValue.MatchString(line)
+		if sensitiveName.MatchString(line) {
+			sensitive = true
+		} else if !keepsName.MatchString(line) {
+			sensitive = false
+		}
+		if envBlock || blockKey.MatchString(line) {
 			key = indent(line)
 		}
 	}

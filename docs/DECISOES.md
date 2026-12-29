@@ -60,3 +60,18 @@ Cada decisão registra o que foi escolhido, por quê, o que foi descartado e qua
   2,5 GiB previstos para o laboratório. O
   Grafana 13.4.1 precisou de 384 Mi: com 200 Mi era encerrado por falta de memória.
 - **Mudaria se:** a máquina não tivesse cerca de 3 GB livres: o Grafana é o primeiro a sair.
+
+## D8. Diagnóstico com as chaves e a escrita em jobs separados
+
+- **Decisão:** o job que chama o modelo só lê o repositório; o que comenta não tem chaves. Os dois usam
+  o código da `main`, e falha de PR de fork não é analisada.
+- **Por quê:** logs e diffs são texto não confiável e podem tentar instruir o modelo. Sem ferramentas e
+  sem permissão de escrita, o pior efeito é um comentário errado.
+- **Limite:** o comentário continua sendo texto de um modelo; menções, imagens e links são neutralizados.
+
+## D9. Evidências do canary coletadas na máquina local
+
+- **Decisão:** o laboratório não é alcançável pelo GitHub Actions, então um script coleta logs, eventos e
+  diff, limpa os segredos e dispara o workflow.
+- **Por quê:** não expor o cluster nem levar chaves de modelo para a máquina.
+- **Limite:** os pods do canary ficam 180 s depois do abort (`abortScaleDownDelaySeconds`).
